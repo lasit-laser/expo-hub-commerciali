@@ -184,7 +184,7 @@ function disegnaElenco() {
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
-        ${(x.persone || []).length > 1 ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("persone", { nomi: x.persone.join(", ") }))}</span></div>` : ""}
+        ${righePersone(x.persone)}
         <div class="eh-riga">${ic("materiale")}<span>${esc(t("materiali_n", { n: x.materiali }))} · ${esc(t("documenti_n", { n: x.documenti }))}</span></div>
         ${x.scadenza ? `<div class="eh-riga">${ic("scadenza")}<span>${esc(t("scadenza_il", { data: data(x.scadenza) }))}</span></div>` : ""}
         ${x.da_rivedere ? `<div class="eh-pillole">${sigla({ l: "acc", t: t("da_rivedere_n", { n: x.da_rivedere }) })}</div>` : ""}
@@ -292,12 +292,21 @@ async function apriDalCalendario(id) {
   const x = ((ST.io && ST.io.tutte) || []).find((r) => r.id === id);
   if (!x) return;
   const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
-  const persone = [x.organizza].concat(x.partecipanti || []).filter(Boolean).join(", ");
-  const testo = [periodo(x.inizio, x.fine), luogo, [x.padiglione, x.stand].filter(Boolean).join(" "), t("persone", { nomi: persone })]
+  const testo = [periodo(x.inizio, x.fine), luogo, [x.padiglione, x.stand].filter(Boolean).join(" "),
+    x.organizza ? t("responsabile", { nome: x.organizza }) : "", (x.partecipanti || []).length ? t("anche", { nomi: x.partecipanti.join(", ") }) : ""]
     .filter(Boolean).join(" · ");
   if (!await domanda([x.fiera, x.edizione].filter(Boolean).join(" "), testo, t("partecipa"))) return;
   avvisoBarra(t("partecipa_corso"));          // qui non c'è un pulsante che lavora: lo dice la barra (REGOLE 19)
   partecipa(id, null);
+}
+
+// chi è responsabile della fiera (chi l'ha creata, o il commerciale scelto dal marketing: è sempre il PRIMO nome) e chi
+// partecipa anche (utente 2026-11-30: prima i nomi erano tutti insieme e solo con 2 o più persone)
+function righePersone(persone) {
+  const p = (persone || []).filter(Boolean);
+  if (!p.length) return "";
+  return `<div class="eh-riga">${ic("utente")}<span>${esc(t("responsabile", { nome: p[0] }))}</span></div>`
+    + (p.length > 1 ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("anche", { nomi: p.slice(1).join(", ") }))}</span></div>` : "");
 }
 
 // "Tutte le fiere": di ogni fiera attiva solo la scheda riassuntiva (date, luogo, stand, chi ci lavora) e "Partecipa";
@@ -307,13 +316,12 @@ function carteTutte() {
   if (!tutte.length) return `<div class="eh-nessuna">${esc(t("tutte_vuoto"))}</div>`;
   return tutte.map((x) => {
     const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
-    const persone = [x.organizza].concat(x.partecipanti || []).filter(Boolean);
     return `<article class="scheda eh-carta${x.tua ? "" : " eh-ferma"}"${x.tua ? ` data-apri="${esc(x.id)}"` : ""}>
       ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "), destra: pillolaStato(x.stato) })}
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
-        <div class="eh-riga">${ic("gruppo")}<span>${esc(t("persone", { nomi: persone.join(", ") }))}</span></div>
+        ${righePersone([x.organizza].concat(x.partecipanti || []))}
         <div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t("tutte_gia") })
           : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${ic("aggiungi")}<span>${esc(t("partecipa"))}</span></button>`}</div>
       </div></article>`;
@@ -767,7 +775,7 @@ function aggiornaLato() {
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaStato(r.stato) })}
     <div class="corpo">
       ${nuova ? "" : `<div class="eh-riga tenue"><span>${esc(t("inviata_il", { data: data(r.creata) }))} · ${esc(t("aggiornata_il", { data: data(r.aggiornata) }))}</span></div>`}
-      ${(r.persone || []).length > 1 ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("persone", { nomi: r.persone.join(", ") }))}</span></div>` : ""}
+      ${righePersone(r.persone)}
       <div class="eh-pillole"><span class="et">${esc(t("cosa_manca"))}</span>${m.length ? m.map((x) => sigla({ l: "warn", t: t("manca_" + x) })).join("") : sigla({ l: "ok", t: t("niente_manca") })}</div>
       <button class="pul principale${ST.invio ? " occupato" : ""}" id="b-salva" ${ST.invio || (!nuova && !sporco) ? "disabled" : ""}>${ic(nuova ? "invia" : "salva")}<span>${esc(ST.invio ? t("salvataggio") : nuova ? t("invia") : t("salva"))}</span></button>
       ${nuova ? "" : `<div class="eh-salvato${sporco ? " da-salvare" : ""}">${esc(sporco ? t("non_salvate") : t("salvate"))}</div>`}
@@ -777,7 +785,8 @@ function aggiornaLato() {
   if (nuovi.length) programmaLetta(r.id);
   const eventi = ST.eventi.filter(inCronologia).slice().reverse().map((e) => {
     const marketing = e.chi === "marketing" || e.chi === "Marketing";
-    const cosa = e.tipo === "creata" ? t("ev_creata") : e.tipo === "aggiornata" ? t("ev_aggiornata", { cosa: String(e.testo || "").split(", ").map((k) => t("k_" + k)).join(", ") })
+    // creata dal marketing per un commerciale (utente 2026-11-30): nel testo il nome del responsabile
+    const cosa = e.tipo === "creata" ? (marketing ? t("ev_creata_mkt", { nome: e.testo || "" }) : t("ev_creata")) : e.tipo === "aggiornata" ? t("ev_aggiornata", { cosa: String(e.testo || "").split(", ").map((k) => t("k_" + k)).join(", ") })
       : e.tipo === "file" ? t("ev_file", { nome: e.file_nome }) : e.tipo === "stato" ? t("ev_stato", { stato: t("stato_" + e.testo) })
       : e.tipo === "versione" ? t("ev_versione", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "revisione" ? t(e.esito === "approvata" ? "ev_rev_ok" : "ev_rev_mod", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
