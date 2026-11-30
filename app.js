@@ -514,8 +514,9 @@ function disegnaRichiesta(d) {
     <div class="intestazione" id="i-richiesta"></div>
     <div class="eh-colonne">
       <div class="colonna">
+        <div id="crm-vista" hidden></div>
         <section class="scheda">${testa({ icona: "calendario", titolo: t("sez_fiera") })}
-          <div class="corpo"><div class="eh-campi">
+          <div class="corpo"><div id="crm-trovata">${crmStriscia()}</div><div class="eh-campi">
             ${campo("fiera.nome", t("c_nome"), f.nome, { s: "s4" })}
             ${campo("fiera.edizione", t("c_edizione"), f.edizione, { s: "s2" })}
             ${campo("fiera.citta", t("c_citta"), f.citta, { s: "s3" })}
@@ -566,6 +567,7 @@ function disegnaRichiesta(d) {
   if (!nuova) $("#p-richiesta")._html = null;     // il modulo resta: le parti vive si aggiornano a parte
   segnaLetti();
   aggiornaLato();
+  crmMostraVista();
 }
 
 function leggiModulo() {
@@ -579,6 +581,143 @@ function leggiModulo() {
     return o;
   });
   return d;
+}
+
+/* ---------------------------------------------------------------------------------------- CRM */
+// (utente 2026-11-30) Il commerciale scrive la fiera e il motore la cerca nel CRM LASIT (Dynamics 365). Se è SICURAMENTE
+// quella (nome, date, città: crmSicura_ nel motore) si collega da sola e i campi VUOTI si compilano coi dati del CRM
+// (segnati come quelli letti dai documenti); se no la striscia propone le fiere simili da scegliere, o "Non è nel CRM".
+// Nel CRM non si scrive niente. L'interruttore "Expo Hub | CRM" accanto al titolo mostra la pagina della fiera nel CRM.
+const DAL_CRM = "\u0001crm";                // in ST.letti: il campo l'ha compilato il CRM (non un documento)
+const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// il pulsante che apre l'elenco del CRM: la tendina del kit accetta la scelta solo con un data-campo
+const SCEGLI_CRM = 'data-crm-scegli data-campo="crm-scegli"';
+function crmStriscia() {
+  const C = ST.crm, r = ST.richiesta;
+  if (!C || !r || C.stato === "spento") return "";
+  const ferma = r.approvazione === "bocciata";         // una bocciata non si modifica: niente pulsanti
+  const bott = (et, attr, principale) => ferma ? "" : `<button class="pul medio${principale ? " principale" : ""}" ${attr}>${ic(et[1])}<span>${esc(t(et[0]))}</span></button>`;
+  const riga = (l, icona, testo, azioni = "") => `<div class="eh-crm-riga l-${l}">${ic(icona)}<span class="testo">${testo}</span>${azioni}</div>`;
+  if (GUID.test(C.collegata)) {
+    const nome = C.nome || (C.pagine[C.collegata] || {}).nome || "";
+    return riga("ok", "ok", `${esc(t("crm_trovata", { nome: nome || "…" }))}${C.dett ? ` <span class="c-tenue">· ${esc(C.dett)}</span>` : ""}`
+      + (C.compilati ? `<br><span class="c-tenue">${esc(t("crm_compilati", { n: C.compilati }))}</span>` : ""), bott(["crm_cambia", "cerca"], SCEGLI_CRM));
+  }
+  if (C.collegata === "nessuna") return riga("mu", "info", esc(t("crm_nessuna_testo")), bott(["crm_cerca", "cerca"], SCEGLI_CRM));
+  if (C.stato === "cerca") return riga("acc", "cerca", esc(t("crm_cerco")));
+  if (C.stato === "errore") return riga("warn", "avviso", esc(t("crm_errore")), bott(["crm_riprova", "aggiorna"], "data-crm-riprova"));
+  if (!C.candidati) return "";
+  if (C.candidati.length) return riga("acc", "cerca", esc(t("crm_simili")), bott(["crm_scegli", "cerca"], SCEGLI_CRM, true));
+  return riga("mu", "info", esc(t("crm_non_trovata")), bott(["crm_nessuna", "chiudi"], 'data-crm-metti="nessuna"'));
+}
+function crmDisegna() { if ($("#crm-trovata")) morph($("#crm-trovata"), crmStriscia()); if (ST.vistaDett === "crm") crmMostraVista(); }
+// all'apertura: collegata -> il nome (in sottofondo); non collegata e non bocciata -> si cerca subito
+function crmAvvio() {
+  const C = ST.crm, r = ST.richiesta;
+  if (!C || !r) return;
+  if (GUID.test(C.collegata)) crmPagina(C.collegata);
+  else if (!C.collegata && r.approvazione !== "bocciata") crmCerca();
+  crmMostraVista();
+}
+// la ricerca coi campi del modulo (nome, edizione, primo giorno, città); di nuovo solo se sono cambiati
+async function crmCerca(forza = false) {
+  const C = ST.crm, rq = ST.richiesta;
+  if (!C || !rq || ST.pagina !== "richiesta" || C.stato === "spento") return;
+  const f = leggiModulo().fiera, fiera = { nome: f.nome, edizione: f.edizione, inizio: f.inizio, citta: f.citta };
+  const chiave = JSON.stringify(fiera);
+  if (String(f.nome || "").trim().length < 2 || (!forza && chiave === C.chiave)) return;
+  C.chiave = chiave; C.stato = "cerca"; crmDisegna();
+  try {
+    const j = await chiama("crm_cerca", { fiera });
+    if (ST.crm !== C || C.chiave !== chiave) return;            // altra fiera aperta, o un'altra ricerca dopo
+    C.stato = ""; C.candidati = j.candidati || [];
+    if (j.sicura && !C.collegata) { crmCollega(j.sicura); return; }
+  } catch (e) {
+    if (ST.crm !== C) return;
+    C.stato = e.codice === "crm_spento" ? "spento" : "errore";
+  }
+  crmDisegna();
+}
+// collega la fiera del CRM (`c` = {id, nome, dett, campi} o "nessuna"): compila i campi vuoti; per una fiera già
+// inviata lo salva subito (crm_collega), per una nuova parte con "Invia"
+async function crmCollega(c) {
+  const C = ST.crm, rq = ST.richiesta;
+  if (!C || !rq) return;
+  const id = c === "nessuna" ? "nessuna" : c.id;
+  C.collegata = id; C.nome = c.nome || ""; C.dett = c.dett || ""; C.compilati = c.campi ? crmCompila(c.campi) : 0;
+  if (GUID.test(id)) crmPagina(id);
+  crmDisegna(); aggiornaLato();
+  if (rq.id) {
+    try { await chiama("crm_collega", { id: rq.id, crm: id }); rq.crm = id; }
+    catch (e) { if (ST.richiesta === rq) avvisaErrore(e); }
+  }
+}
+// i campi VUOTI del modulo coi dati del CRM (il paese messo di partenza, quello del commerciale, si sostituisce)
+function crmCompila(campi) {
+  const p = $("#p-richiesta"), paeseDi = (ST.io && ST.io.commerciale && ST.io.commerciale.paese) || "";
+  let n = 0;
+  Object.entries(campi || {}).forEach(([k, v]) => {
+    const el = $(`[data-f="${k}"]`, p);
+    if (!el || !v) return;
+    const attuale = el.value.trim();
+    const diPartenza = !ST.richiesta.id && k === "fiera.paese" && attuale === paeseDi && ST.letti[k] === undefined;
+    if (attuale && !diPartenza) return;
+    // il CRM scrive i paesi in inglese: "Italia" di partenza e "Italy" del CRM sono lo stesso paese, resta "Italia"
+    if (diPartenza && attuale.slice(0, 3).toLowerCase() === String(v).slice(0, 3).toLowerCase()) return;
+    el.value = v; ST.letti[k] = DAL_CRM; n++;
+    const l = el.closest("[data-fc]"); if (l) l.classList.remove("manca");
+    if (k === "fiera.inizio") { const fi = $('[data-f="fiera.fine"]', p); if (fi) fi.min = v; }
+  });
+  segnaLetti();
+  return n;
+}
+// la pagina della fiera nel CRM (una volta per fiera del CRM, poi dalla memoria)
+async function crmPagina(id, forza = false) {
+  const C = ST.crm;
+  if (!C || (!forza && C.pagine[id])) { crmDisegna(); return; }
+  C.pagine[id] = { stato: "lettura" }; crmDisegna();
+  try { const j = await chiama("crm_fiera", { crm: id }); C.pagine[id] = j.fiera ? Object.assign({ stato: "ok" }, j.fiera) : { stato: "sparita" }; }
+  catch (e) { C.pagine[id] = { stato: e.codice === "crm_spento" ? "spento" : "errore" }; }
+  if (ST.crm === C) crmDisegna();
+}
+// la vista CRM al posto del modulo (il modulo resta sotto, nascosto: niente si perde)
+function crmMostraVista() {
+  const v = $("#crm-vista"), col = $("#p-richiesta .eh-colonne > .colonna:first-child");
+  if (!v || !col) return;
+  const crm = ST.vistaDett === "crm";
+  col.classList.toggle("eh-vista-crm", crm); v.hidden = !crm;
+  if (crm) morph(v, crmVistaHTML());
+}
+function crmVistaHTML() {
+  const C = ST.crm || {}, P = GUID.test(C.collegata) ? C.pagine[C.collegata] : null;
+  const titolo = (P && P.nome) || leggiModulo().fiera.nome || t("titolo_nuova");
+  const apri = P && P.stato === "ok" ? `<a class="pul principale medio" href="${esc(P.link)}" target="_blank" rel="noopener">${ic("link")}<span>${esc(t("crm_apri"))}</span></a>` : "";
+  const scheda = (corpo) => `<section class="scheda">${testa({ icona: "fiera", titolo, destra: apri })}<div class="corpo">${corpo}</div></section>`;
+  if (!P) return scheda(`<div class="quieto">${esc(C.collegata === "nessuna" ? t("crm_nessuna_testo") : t("crm_scollegata"))}</div>${crmStriscia()}`);
+  if (P.stato === "lettura") return scheda(`<div class="quieto">${esc(t("crm_lettura"))}</div>`);
+  if (P.stato !== "ok") return scheda(`<div class="eh-crm-riga l-warn">${ic("avviso")}<span class="testo">${esc(t("crm_errore"))}</span>
+    <button class="pul medio" data-crm-ricarica="${esc(C.collegata)}">${ic("aggiorna")}<span>${esc(t("crm_riprova"))}</span></button></div>`);
+  const val = ([, v, tp]) => tp === "data" ? esc(data(v)) : tp === "link" ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v);
+  const dl = (s) => `<dl class="eh-crm-dl">${s.righe.map((x) => `<dt>${esc(x[0])}</dt><dd>${val(x)}</dd>`).join("")}</dl>`;
+  const [prima, ...altre] = P.sezioni || [];
+  return scheda(`${prima ? `<div class="eh-sotto-titolo">${esc(prima.titolo)}</div>${dl(prima)}` : ""}<div class="quieto" style="margin-top:12px">${esc(t("crm_nota"))}</div>`)
+    + altre.map((s) => `<section class="scheda">${testa({ icona: "info", titolo: s.titolo })}<div class="corpo">${dl(s)}</div></section>`).join("")
+    + ((P.vuote || []).length ? `<div class="quieto eh-crm-vuote">${esc(t("crm_vuote", { sezioni: P.vuote.join(", ") }))}</div>` : "");
+}
+function crmScegli(b) {
+  const C = ST.crm;
+  if (!C) return;
+  const apriElenco = () => {
+    const scelte = (C.candidati || []).map((c) => [c.id, c.nome + (c.dett ? " · " + c.dett : ""), c.id === C.collegata])
+      .concat([["nessuna", t("crm_nessuna"), C.collegata === "nessuna"]]);
+    apriTendina(b, { scelte }, (v) => {
+      if (v === C.collegata) return;
+      crmCollega(v === "nessuna" ? "nessuna" : (C.candidati || []).find((c) => c.id === v));
+    });
+  };
+  if (C.candidati) { apriElenco(); return; }
+  // i candidati non ci sono ancora (fiera già collegata, aperta adesso): prima la ricerca
+  crmCerca(true).then(() => { if (ST.crm === C && C.candidati) apriElenco(); });
 }
 
 /* ---------------------------------------------------------------------------------------- file */
@@ -708,7 +847,7 @@ function segnaLetti() {
     const k = l.dataset.fc, file = ST.letti[k], c = $(".campo", l), segno = $(".eh-letto", l);
     l.classList.toggle("letto", file !== undefined);
     if (file === undefined) { if (segno) segno.remove(); return; }
-    const tip = file ? t("letto_da", { file }) : t("letto_doc");
+    const tip = file === DAL_CRM ? t("dal_crm") : file ? t("letto_da", { file }) : t("letto_doc");
     if (segno) segno.dataset.tip = tip;
     else if (c) c.insertAdjacentHTML("beforeend", `<span class="eh-letto" data-tip="${esc(tip)}">${ic("letto")}</span>`);
   });
@@ -808,11 +947,14 @@ function daSalvare() {
 function aggiornaLato() {
   if (ST.pagina !== "richiesta" || !ST.richiesta) return;
   const d = leggiModulo(), r = ST.richiesta, nuova = !r.id, m = manca(d), sporco = daSalvare();
+  // (2026-11-30) a destra del titolo l'interruttore "Expo Hub | CRM": i dati della richiesta o la fiera nel CRM
   morph($("#i-richiesta"), intestazioneHTML({ occhiello: t("occhiello_richiesta"), titolo: d.fiera.nome || t("titolo_nuova"),
-    frase: nuova ? "" : [periodo(d.fiera.inizio, d.fiera.fine), [d.fiera.citta, d.fiera.paese].filter(Boolean).join(", ")].filter(Boolean).join(" · ") }));
+    frase: nuova ? "" : [periodo(d.fiera.inizio, d.fiera.fine), [d.fiera.citta, d.fiera.paese].filter(Boolean).join(", ")].filter(Boolean).join(" · ") })
+    + `<div class="eh-dett-vista">${interruttoreHTML("dettvista", ["Expo Hub", "CRM"], ST.vistaDett === "crm" ? 1 : 0)}</div>`);
   const bocciata = !nuova && r.approvazione === "bocciata", motivo = bocciata ? motivoDi(r.id, ST.eventi) : "";
-  // una fiera non approvata si guarda soltanto (il motore rifiuta le modifiche): il modulo è spento
-  const modulo = $("#p-richiesta .eh-colonne > .colonna"); if (modulo) { modulo.inert = bocciata; modulo.classList.toggle("eh-spento", bocciata); }
+  // una fiera non approvata si guarda soltanto (il motore rifiuta le modifiche): il modulo è spento (la vista del CRM no)
+  $$("#p-richiesta .eh-colonne > .colonna:first-child > .scheda").forEach((s) => { s.inert = bocciata; s.classList.toggle("eh-spento", bocciata); });
+  if ($("#crm-trovata")) morph($("#crm-trovata"), crmStriscia());
   if ($("#cartelle")) morph($("#cartelle"), cartelleHTML());          // il percorso arriva quando il pannello le ha create
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
@@ -872,6 +1014,8 @@ async function apriRichiesta(id) {
       segnaVisto(id, ST.eventi);
     } else { ST.richiesta = { id: null, stato: "inviata", dati: vuota() }; ST.eventi = []; }
     ST.caricamenti = []; ST.letti = {}; ST.lettura = null;
+    // il CRM di questa fiera (2026-11-30): il collegamento salvato, i candidati dell'ultima ricerca
+    ST.crm = { collegata: String((id && ST.richiesta.crm) || ""), candidati: null, stato: "", chiave: "", pagine: (ST.crm && ST.crm.pagine) || {} };
     // la BASE del modulo: i dati da cui parte (al salvataggio il motore unisce le modifiche dei colleghi, unisci_)
     ST.base = id ? JSON.parse(JSON.stringify(ST.richiesta.dati || {})) : null;
     const dati = Object.assign(vuota(), ST.richiesta.dati);
@@ -880,6 +1024,7 @@ async function apriRichiesta(id) {
     disegnaRichiesta(dati);
     ST.salvato = JSON.stringify(leggiModulo());
     aggiornaLato();
+    crmAvvio();
     if (gia) { $("#p-richiesta").scrollTop = 0; apri($$(".scheda", $("#p-richiesta"))); }
     else cambiaPagina($("#p-elenco"), $("#p-richiesta"), () => ST.pagina === "richiesta");
   } catch (e) { if (ST.apertura === mia) avvisaErrore(e); }
@@ -1048,7 +1193,9 @@ async function salva() {
   if (nuova && (!ST.opNuova || ST.opNuova.per !== rq)) ST.opNuova = { per: rq, op: nuovoOp() };
   ST.invio = true; aggiornaLato();
   try {
-    const r = await chiama("salva", { id: rq.id, dati: d, base: nuova ? null : (ST.base || rq.dati || null), op: nuova ? ST.opNuova.op : nuovoOp() });
+    const crm = nuova && ST.crm ? ST.crm.collegata || "" : undefined;       // la fiera del CRM trovata prima di inviare
+    const r = await chiama("salva", { id: rq.id, dati: d, base: nuova ? null : (ST.base || rq.dati || null), op: nuova ? ST.opNuova.op : nuovoOp(), crm });
+    if (nuova && crm) rq.crm = crm;
     if (nuova) { ST.opNuova = null; rq.approvazione = "proposta"; ST.cassetto = "proposte"; }   // nasce proposta (2026-11-30)
     rq.id = r.id;
     const qui = ST.richiesta === rq && ST.pagina === "richiesta";
@@ -1075,7 +1222,7 @@ async function salva() {
     chiama("leggi", { id: r.id }).then((j) => {
       if (ST.richiesta !== rq) return;
       Object.assign(rq, { stato: j.richiesta.stato, aggiornata: j.richiesta.aggiornata, creata: j.richiesta.creata, persone: j.richiesta.persone, mia: j.richiesta.mia,
-        approvazione: j.richiesta.approvazione, archiviata: j.richiesta.archiviata, server: j.richiesta.server });
+        approvazione: j.richiesta.approvazione, archiviata: j.richiesta.archiviata, server: j.richiesta.server, crm: j.richiesta.crm });
       ST.eventi = conAttesa(r.id, j.eventi); aggiornaFile();
     }).catch(() => { _rileggi = true; });
     aggiornaElenco();
@@ -1149,6 +1296,15 @@ function lega() {
     const el_ = el.closest("[data-elimina]"); if (el_) { eliminaFiera(el_.dataset.elimina); return; }
     const la = el.closest("[data-lascia]"); if (la) { lasciaFiera(la.dataset.lascia); return; }
     const pa = el.closest("[data-partecipa]"); if (pa) { partecipa(pa.dataset.partecipa, pa); return; }
+    // il CRM (2026-11-30): Expo Hub | CRM, scegli dal CRM, "Non è nel CRM", riprova
+    const dv = el.closest('[data-int="dettvista"] button');
+    if (dv) { const i = scegliInterruttore(dv.closest("[data-int]"), dv); if (i !== null) { ST.vistaDett = i === 1 ? "crm" : "expohub"; nascondiSuggerimento();
+      if (i === 1 && ST.crm && GUID.test(ST.crm.collegata)) crmPagina(ST.crm.collegata);
+      setTimeout(crmMostraVista, 150); } return; }
+    const csg = el.closest("[data-crm-scegli]"); if (csg) { crmScegli(csg); return; }
+    if (el.closest("[data-crm-metti]")) { crmCollega("nessuna"); return; }
+    if (el.closest("[data-crm-riprova]")) { crmCerca(true); return; }
+    const crc = el.closest("[data-crm-ricarica]"); if (crc) { crmPagina(crc.dataset.crmRicarica, true); return; }
     const cs = el.closest('[data-int="cassetto"] button');
     if (cs) { const i = scegliInterruttore(cs.closest("[data-int]"), cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
     const vi = el.closest('[data-int="vista"] button');
@@ -1216,6 +1372,12 @@ function lega() {
     }
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "link-personale") entraConLink(); });
+  // la ricerca nel CRM quando si lascia il nome, l'edizione, il primo giorno o la città (non a ogni tasto: il motore
+  // ci mette 1-2 s), finché la fiera non è collegata
+  document.addEventListener("change", (e) => {
+    const k = e.target.dataset && e.target.dataset.f;
+    if (["fiera.nome", "fiera.edizione", "fiera.inizio", "fiera.citta"].includes(k) && ST.crm && !ST.crm.collegata) crmCerca();
+  });
   document.addEventListener("input", (e) => {
     if (e.target.id === "link-personale") { const er = $("#errore-link"); if (er) er.hidden = true; }
     // la data di fine non può venire prima dell'inizio: col "min" il calendario della fine si apre già sul mese

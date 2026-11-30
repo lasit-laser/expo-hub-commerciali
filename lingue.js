@@ -62,6 +62,7 @@ const LINGUE = {
     ev_rev_ok: "Approvata la versione {n}: {mat}",
     ev_rev_mod: "Chieste modifiche alla versione {n}: {mat}",
     da_rivedere_n: "{n} da rivedere",
+    crm_cerco: "Cerco la fiera nel CRM…", crm_trovata: "Trovata nel CRM: {nome}", crm_compilati: "Campi vuoti compilati dal CRM: {n}. Controllali.", crm_simili: "Nel CRM ci sono fiere simili: è una di queste?", crm_scegli: "Scegli dal CRM", crm_cambia: "Cambia", crm_non_trovata: "Non l'ho trovata nel CRM: controlla il nome, o indica che non c'è.", crm_nessuna: "Non è nel CRM", crm_nessuna_testo: "Hai indicato che questa fiera non è nel CRM.", crm_cerca: "Cerca nel CRM", crm_errore: "Il CRM non risponde.", crm_riprova: "Riprova", dal_crm: "Compilato dal CRM: controlla", crm_apri: "Apri nel CRM", crm_lettura: "Lettura dal CRM…", crm_vuote: "Vuote nel CRM: {sezioni}", crm_nota: "Dati del CRM, solo da leggere: si cambiano nel CRM.", crm_scollegata: "Questa fiera non è ancora collegata a una fiera del CRM.",
     lingua: "Lingua", annulla: "Annulla" },
 
   en: { _nome: "English",
@@ -124,6 +125,7 @@ const LINGUE = {
     ev_rev_ok: "Version {n} approved: {mat}",
     ev_rev_mod: "Changes requested on version {n}: {mat}",
     da_rivedere_n: "{n} to review",
+    crm_cerco: "Looking for the fair in the CRM…", crm_trovata: "Found in the CRM: {nome}", crm_compilati: "Empty fields filled in from the CRM: {n}. Please check them.", crm_simili: "There are similar fairs in the CRM: is it one of these?", crm_scegli: "Choose from the CRM", crm_cambia: "Change", crm_non_trovata: "Not found in the CRM: check the name, or say it is not there.", crm_nessuna: "Not in the CRM", crm_nessuna_testo: "You said this fair is not in the CRM.", crm_cerca: "Search the CRM", crm_errore: "The CRM is not responding.", crm_riprova: "Try again", dal_crm: "Filled in from the CRM: please check", crm_apri: "Open in the CRM", crm_lettura: "Reading from the CRM…", crm_vuote: "Empty in the CRM: {sezioni}", crm_nota: "CRM data, read only: change it in the CRM.", crm_scollegata: "This fair is not linked to a CRM fair yet.",
     lingua: "Language", annulla: "Cancel" },
 
   fr: { _nome: "Français",
@@ -186,6 +188,7 @@ const LINGUE = {
     ev_rev_ok: "Version {n} approuvée : {mat}",
     ev_rev_mod: "Modifications demandées sur la version {n} : {mat}",
     da_rivedere_n: "{n} à valider",
+    crm_cerco: "Recherche du salon dans le CRM…", crm_trovata: "Trouvé dans le CRM : {nome}", crm_compilati: "Champs vides remplis depuis le CRM : {n}. Vérifiez-les.", crm_simili: "Le CRM contient des salons similaires : est-ce l'un d'eux ?", crm_scegli: "Choisir dans le CRM", crm_cambia: "Changer", crm_non_trovata: "Introuvable dans le CRM : vérifiez le nom, ou indiquez qu'il n'y est pas.", crm_nessuna: "Pas dans le CRM", crm_nessuna_testo: "Vous avez indiqué que ce salon n'est pas dans le CRM.", crm_cerca: "Chercher dans le CRM", crm_errore: "Le CRM ne répond pas.", crm_riprova: "Réessayer", dal_crm: "Rempli depuis le CRM : à vérifier", crm_apri: "Ouvrir dans le CRM", crm_lettura: "Lecture du CRM…", crm_vuote: "Vides dans le CRM : {sezioni}", crm_nota: "Données du CRM, en lecture seule : elles se modifient dans le CRM.", crm_scollegata: "Ce salon n'est pas encore relié à un salon du CRM.",
     lingua: "Langue", annulla: "Annuler" },
 
   de: { _nome: "Deutsch",
@@ -248,6 +251,7 @@ const LINGUE = {
     ev_rev_ok: "Version {n} freigegeben: {mat}",
     ev_rev_mod: "Änderungen an Version {n} angefordert: {mat}",
     da_rivedere_n: "{n} zu prüfen",
+    crm_cerco: "Messe wird im CRM gesucht…", crm_trovata: "Im CRM gefunden: {nome}", crm_compilati: "Leere Felder aus dem CRM ausgefüllt: {n}. Bitte prüfen.", crm_simili: "Im CRM gibt es ähnliche Messen: ist es eine davon?", crm_scegli: "Aus dem CRM wählen", crm_cambia: "Ändern", crm_non_trovata: "Im CRM nicht gefunden: Namen prüfen oder angeben, dass sie nicht dort ist.", crm_nessuna: "Nicht im CRM", crm_nessuna_testo: "Sie haben angegeben, dass diese Messe nicht im CRM ist.", crm_cerca: "Im CRM suchen", crm_errore: "Das CRM antwortet nicht.", crm_riprova: "Erneut versuchen", dal_crm: "Aus dem CRM ausgefüllt: bitte prüfen", crm_apri: "Im CRM öffnen", crm_lettura: "Wird aus dem CRM gelesen…", crm_vuote: "Im CRM leer: {sezioni}", crm_nota: "CRM-Daten, nur lesbar: Änderungen im CRM.", crm_scollegata: "Diese Messe ist noch nicht mit einer Messe im CRM verknüpft.",
     lingua: "Sprache", annulla: "Abbrechen" },
 
   es: { _nome: "Español",
@@ -310,6 +314,7 @@ const LINGUE = {
     ev_rev_ok: "Versión {n} aprobada: {mat}",
     ev_rev_mod: "Cambios pedidos en la versión {n}: {mat}",
     da_rivedere_n: "{n} por revisar",
+    crm_cerco: "Buscando la feria en el CRM…", crm_trovata: "Encontrada en el CRM: {nome}", crm_compilati: "Campos vacíos rellenados desde el CRM: {n}. Revísalos.", crm_simili: "En el CRM hay ferias parecidas: ¿es una de estas?", crm_scegli: "Elegir del CRM", crm_cambia: "Cambiar", crm_non_trovata: "No la he encontrado en el CRM: revisa el nombre o indica que no está.", crm_nessuna: "No está en el CRM", crm_nessuna_testo: "Has indicado que esta feria no está en el CRM.", crm_cerca: "Buscar en el CRM", crm_errore: "El CRM no responde.", crm_riprova: "Reintentar", dal_crm: "Rellenado desde el CRM: revísalo", crm_apri: "Abrir en el CRM", crm_lettura: "Leyendo del CRM…", crm_vuote: "Vacías en el CRM: {sezioni}", crm_nota: "Datos del CRM, solo lectura: se cambian en el CRM.", crm_scollegata: "Esta feria aún no está vinculada a una feria del CRM.",
     lingua: "Idioma", annulla: "Cancelar" },
 
   pl: { _nome: "Polski",
@@ -372,6 +377,7 @@ const LINGUE = {
     ev_rev_ok: "Zatwierdzono wersję {n}: {mat}",
     ev_rev_mod: "Poproszono o zmiany w wersji {n}: {mat}",
     da_rivedere_n: "Do sprawdzenia: {n}",
+    crm_cerco: "Szukam targów w CRM…", crm_trovata: "Znaleziono w CRM: {nome}", crm_compilati: "Puste pola uzupełnione z CRM: {n}. Sprawdź je.", crm_simili: "W CRM są podobne targi: czy to jedne z nich?", crm_scegli: "Wybierz z CRM", crm_cambia: "Zmień", crm_non_trovata: "Nie znaleziono w CRM: sprawdź nazwę albo zaznacz, że ich tam nie ma.", crm_nessuna: "Nie ma w CRM", crm_nessuna_testo: "Zaznaczono, że tych targów nie ma w CRM.", crm_cerca: "Szukaj w CRM", crm_errore: "CRM nie odpowiada.", crm_riprova: "Spróbuj ponownie", dal_crm: "Uzupełnione z CRM: sprawdź", crm_apri: "Otwórz w CRM", crm_lettura: "Odczyt z CRM…", crm_vuote: "Puste w CRM: {sezioni}", crm_nota: "Dane z CRM, tylko do odczytu: zmienia się je w CRM.", crm_scollegata: "Te targi nie są jeszcze połączone z targami w CRM.",
     lingua: "Język", annulla: "Anuluj" },
 };
 const ORDINE_LINGUE = ["it", "en", "fr", "de", "es", "pl"];
