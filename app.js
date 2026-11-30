@@ -531,10 +531,8 @@ function disegnaRichiesta(d) {
         <section class="scheda">${testa({ icona: "documento", titolo: t("sez_documenti") })}
           <div class="corpo">
             <div id="cartelle">${cartelleHTML()}</div>
-            <div class="eh-rilascio" id="rilascio">${ic("carica")}<span>${esc(t("doc_trascina"))}</span>
-              <button class="pul medio" id="b-scegli">${ic("documento")}<span>${esc(t("doc_scegli"))}</span></button></div>
             <div id="lettura">${letturaHTML()}</div>
-            <div id="documenti">${listaFile("allestitore")}</div>
+            <div id="documenti">${documentiHTML()}</div>
             <div class="eh-campi" style="margin-top:16px">
               <div class="eh-sotto-titolo">${esc(t("sez_allestitore"))}</div>
               ${campo("allestitore.azienda", t("c_azienda"), a.azienda, { s: "s3" })}
@@ -734,27 +732,91 @@ function linkCartella(percorso) {
   const b = btoa(String.fromCharCode(...new TextEncoder().encode(percorso))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return "expohub://apri/?p=" + b;
 }
+// (2026-11-30) le cartelle sono anche il posto dove TRASCINARE i documenti: il file va in quella cartella sul server
+// (servizio dei file sul server LASIT, raggiunto via VPN: EXPO.servizio_file) e intanto si legge per compilare i campi
+// vuoti. In una richiesta nuova si legge subito e va sul server dopo l'invio. Clic = apri la cartella (se c'è già).
 function cartelleHTML() {
   const r = ST.richiesta;
-  if (!r || !r.id) return `<div class="quieto">${esc(t("cartelle_nuova"))}</div>`;
-  if (!r.server) return `<div class="quieto">${esc(t("cartelle_attesa"))}</div>`;
-  return `<div class="eh-cartelle">${CARTELLE.map((n, i) => `<a class="eh-cartella" href="${esc(linkCartella(r.server + "\\" + n))}" title="${esc(r.server + "\\" + n)}">
-      <span class="tessera piccola">${ic("cartella")}</span><span>${esc(t("cartella_" + i))}</span></a>`).join("")}</div>
-    <div class="eh-cartelle-aiuto">${esc(t("cartelle_aiuto"))} <a href="apri-cartelle-expohub.reg" download>${esc(t("cartelle_attiva"))}</a></div>`;
+  if (!r) return "";
+  const spenta = r.approvazione === "bocciata";
+  const tessere = CARTELLE.map((n, i) => {
+    const dentro = `<span class="tessera piccola">${ic("cartella")}</span><span>${esc(t("cartella_" + i))}</span>`;
+    return r.server ? `<a class="eh-cartella" data-cartella-i="${i}" href="${esc(linkCartella(r.server + "\\" + n))}" title="${esc(r.server + "\\" + n)}">${dentro}</a>`
+      : `<span class="eh-cartella" data-cartella-i="${i}">${dentro}</span>`;
+  }).join("");
+  const aiuto = spenta ? "" : `<div class="eh-cartelle-aiuto">${esc(t(r.id ? "cartelle_trascina" : "cartelle_trascina_nuova"))}`
+    + (EXPO.servizio_file ? "" : ` ${esc(t("server_spento"))}`)
+    + (r.server ? `<br>${esc(t("cartelle_aiuto"))} <a href="apri-cartelle-expohub.reg" download>${esc(t("cartelle_attiva"))}</a>` : "") + `</div>`;
+  return `<div class="eh-cartelle">${tessere}</div>${aiuto}`;
 }
-function listaFile(categoria, materiale = "") {
+// i documenti della fiera: quelli nelle cartelle del server (registrati dal servizio o dal pannello), quelli che
+// stanno partendo, e quelli caricati prima su Drive (finché ci sono)
+const mieiSuServer = () => (ST.suServer || []).filter((v) => v.per === ST.richiesta || (v.rid && ST.richiesta && v.rid === ST.richiesta.id));
+function documentiHTML() {
+  const nelServer = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === "server");
+  const riga = (nome, peso_, coda) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(nome)}</span><span class="peso">${esc(peso(peso_))}</span>${coda}</div>`;
+  const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") })))
+    .concat(mieiSuServer().map((v) => riga(CARTELLE[v.cartella] + " › " + v.nome, v.dimensione,
+      v.stato === "su" ? `<div class="eh-avanzamento" title="${esc(t("server_su", { p: Math.round(v.p * 100) }))}"><div style="transform:scaleX(${v.p.toFixed(3)})"></div></div>`
+      : v.stato === "coda" ? sigla({ l: "mu", t: t("server_coda") }) : v.stato === "spento" ? sigla({ l: "warn", t: t("server_non_attivo") })
+      : sigla({ l: "ko", t: t("server_errore") }))));
+  const vpn = mieiSuServer().some((v) => v.stato === "errore" && v.codice === "rete") ? `<div class="eh-lettura l-warn">${ic("avviso")}<span>${esc(t("server_vpn"))}</span></div>` : "";
+  const drive = listaFile("allestitore", "", true);
+  return (righe.length ? `<div class="eh-sotto-titolo eh-doc-titolo">${esc(t("nelle_cartelle"))}</div><div class="eh-file">${righe.join("")}</div>` : "") + vpn
+    + (drive ? `<div class="eh-sotto-titolo eh-doc-titolo">${esc(t("su_drive"))}</div>${drive}` : "");
+}
+// i file trascinati su una cartella: la lettura parte subito; il caricamento sul server subito (fiera già inviata) o
+// dopo l'invio (fiera nuova). Senza servizio configurato si legge soltanto.
+function aggiungiAlServer(files, i) {
+  const r = ST.richiesta;
+  if (!r || r.approvazione === "bocciata" || !(i >= 0 && i < CARTELLE.length)) return;
+  leggiDocumenti(Array.from(files));
+  ST.suServer = ST.suServer || [];
+  for (const file of files) {
+    const v = { id: Math.random().toString(36).slice(2), nome: file.name, dimensione: file.size, file, cartella: i, p: 0, per: r, rid: r.id || null,
+      stato: EXPO.servizio_file ? "coda" : "spento" };
+    ST.suServer.push(v);
+    if (v.rid && v.stato === "coda") caricaSulServer(v);
+  }
+  aggiornaFile();
+}
+function caricaSulServer(v) {
+  v.stato = "su"; v.p = 0; aggiornaFile();
+  ST.attivi = (ST.attivi || 0) + 1;
+  const x = new XMLHttpRequest();
+  x.open("POST", String(EXPO.servizio_file).replace(/\/+$/, "") + "/carica?" + new URLSearchParams({ id: v.rid, cartella: v.cartella, nome: v.nome }));
+  x.setRequestHeader("X-Expohub-Chiave", ST.chiave);
+  x.upload.onprogress = (e) => { if (e.lengthComputable) { v.p = e.loaded / e.total; aggiornaFilePresto(); } };
+  const fine = (ok, codice) => {
+    ST.attivi--;
+    if (!ok) { v.stato = "errore"; v.codice = codice; aggiornaFile(); return; }
+    v.stato = "ok";
+    // la rilettura porta il documento registrato (in cronologia e nell'elenco "Nelle cartelle"): poi si toglie da qui
+    chiama("leggi", { id: v.rid }).then((j) => {
+      ST.suServer = ST.suServer.filter((y) => y !== v);
+      if (ST.richiesta && ST.richiesta.id === v.rid) { ST.eventi = conAttesa(v.rid, j.eventi); ST.richiesta.server = j.richiesta.server; }
+      aggiornaFile();
+    }).catch(() => { _rileggi = true; });
+  };
+  x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch (e) { /* risposta non leggibile */ } fine(x.status === 200 && j.ok, j.codice || "errore"); };
+  x.onerror = () => fine(false, "rete");
+  x.send(v.file);
+}
+let _filePresto = null;
+function aggiornaFilePresto() { if (!_filePresto) _filePresto = setTimeout(() => { _filePresto = null; aggiornaFile(); }, 150); }
+function listaFile(categoria, materiale = "", senzaVuoto = false) {
   const caricati = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === categoria && (categoria !== "materiale" || e.materiale === materiale));
   const inCorso = ST.caricamenti.filter((c) => c.categoria === categoria && (categoria !== "materiale" || c.materiale === materiale) && c.stato !== "ok");
   const righe = caricati.map((e) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(e.file_nome)}</span><span class="peso">${esc(peso(e.dimensione))}</span>${sigla({ l: "ok", t: t("doc_caricato") })}</div>`)
     .concat(inCorso.map((c) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(c.nome)}</span><span class="peso">${esc(peso(c.dimensione))}</span>${
       c.stato === "coda" ? sigla({ l: "mu", t: t("doc_in_coda") }) : c.stato === "errore" ? sigla({ l: "ko", t: t("doc_errore") })
         : `<div class="eh-avanzamento" title="${esc(t("doc_caricamento", { p: Math.round(c.p * 100) }))}"><div style="transform:scaleX(${c.p.toFixed(3)})"></div></div>`}</div>`));
-  if (!righe.length) return categoria === "allestitore" ? `<div class="vuoto-riga" style="margin-top:10px">${esc(t("doc_nessuno"))}</div>` : "";
+  if (!righe.length) return categoria === "allestitore" && !senzaVuoto ? `<div class="vuoto-riga" style="margin-top:10px">${esc(t("doc_nessuno"))}</div>` : "";
   return `<div class="eh-file">${righe.join("")}</div>`;
 }
 function aggiornaFile() {
   if (ST.pagina !== "richiesta") return;
-  morph($("#documenti"), listaFile("allestitore"));
+  morph($("#documenti"), documentiHTML());
   morph($("#lettura"), letturaHTML());
   $$("[data-allegati]").forEach((el) => morph(el, listaFile("materiale", el.dataset.allegati)));
   $$("[data-versioni]").forEach((el) => morph(el, versioniHTML(el.dataset.versioni)));
@@ -937,7 +999,8 @@ function manca(d) {
   const out = [];
   if (!d.fiera.inizio) out.push("date");
   if (!d.fiera.stand) out.push("stand");
-  const doc = ST.eventi.some((e) => e.tipo === "file" && e.categoria === "allestitore") || ST.caricamenti.some((c) => c.categoria === "allestitore" && c.stato !== "errore");
+  const doc = ST.eventi.some((e) => e.tipo === "file" && (e.categoria === "allestitore" || e.categoria === "server"))
+    || ST.caricamenti.some((c) => c.categoria === "allestitore" && c.stato !== "errore") || mieiSuServer().some((v) => v.stato === "coda" || v.stato === "su" || v.stato === "ok");
   if (!doc) out.push("documenti");
   if (!d.materiali.length) out.push("materiali");
   else if (d.materiali.some((m) => !m.scadenza)) out.push("scadenze");
@@ -1221,6 +1284,8 @@ async function salva() {
     }
     // i file scelti prima di avere l'id (fiera nuova) partono ADESSO, ognuno per conto suo
     ST.caricamenti.filter((c) => c.stato === "coda" && !c.rid && c.per === rq).forEach((voce) => { voce.rid = r.id; carica(voce).catch(() => {}); });
+    // e i documenti trascinati sulle cartelle prima dell'invio: adesso vanno sul server (il servizio crea le cartelle)
+    (ST.suServer || []).filter((v) => v.stato === "coda" && !v.rid && v.per === rq).forEach((v) => { v.rid = r.id; caricaSulServer(v); });
     // la rilettura: se non risponde non è un errore (il salvataggio è fatto; la rifà il controllo delle novità)
     chiama("leggi", { id: r.id }).then((j) => {
       if (ST.richiesta !== rq) return;
@@ -1391,21 +1456,31 @@ function lega() {
     const files = Array.from(e.target.files || []); e.target.value = "";
     if (files.length) aggiungiFile(files, _allegaA ? "materiale" : "allestitore", _allegaA || "");
   });
-  // trascinare i file sulla zona dei documenti
-  document.addEventListener("dragover", (e) => { const z = e.target.closest && e.target.closest("#rilascio"); if (z) { e.preventDefault(); z.classList.add("sopra"); } });
-  document.addEventListener("dragleave", (e) => { const z = e.target.closest && e.target.closest("#rilascio"); if (z) z.classList.remove("sopra"); });
+  // (2026-11-30) trascinare i documenti su una CARTELLA della fiera: si accende, e lasciati vanno in quella cartella
+  // sul server (e si leggono). Una bocciata no.
+  const cartellaSotto = (e) => { const c = e.target.closest && e.target.closest("#p-richiesta .eh-cartella[data-cartella-i]");
+    return c && ST.richiesta && ST.richiesta.approvazione !== "bocciata" ? c : null; };
+  const spegni = () => $$(".eh-cartella.sopra").forEach((x) => x.classList.remove("sopra"));
+  document.addEventListener("dragover", (e) => {
+    const c = cartellaSotto(e);
+    if (c) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "copy"; if (!c.classList.contains("sopra")) { spegni(); c.classList.add("sopra"); } }
+    else spegni();
+  });
+  document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) spegni(); });
   document.addEventListener("drop", (e) => {
-    const z = e.target.closest && e.target.closest("#rilascio");
-    if (!z) return;
-    e.preventDefault(); z.classList.remove("sopra");
-    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-    if (files.length) aggiungiFile(files, "allestitore");
+    const c = cartellaSotto(e);
+    spegni();
+    if (!c) return;
+    e.preventDefault();
+    const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []).filter((f) => f.size > 0 || f.type);
+    if (files.length) aggiungiAlServer(files, +c.dataset.cartellaI);
   });
   window.addEventListener("dragover", (e) => e.preventDefault());   // un file lasciato fuori dalla zona non apre il browser
   window.addEventListener("drop", (e) => e.preventDefault());
   // chiudendo con un salvataggio o un caricamento in corso (anche di un'altra fiera) si chiede (revisione 2026-11-27)
   window.addEventListener("beforeunload", (e) => {
-    if ((ST.pagina === "richiesta" && daSalvare()) || ST.invio || ST.caricamenti.some((c) => c.stato === "su" || c.stato === "coda") || (ST.attivi || 0) > 0) {
+    if ((ST.pagina === "richiesta" && daSalvare()) || ST.invio || ST.caricamenti.some((c) => c.stato === "su" || c.stato === "coda") || (ST.attivi || 0) > 0
+      || (ST.suServer || []).some((v) => v.stato === "su" || v.stato === "coda")) {
       e.preventDefault(); e.returnValue = "";
     }
   });
