@@ -103,6 +103,17 @@ function peso(n) {
 const iniziali = (nome) => String(nome || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
 const LIVELLO_STATO = { inviata: "acc", in_lavorazione: "warn", in_revisione: "warn", approvata: "ok", consegnata: "ok" };
 const pillolaStato = (s) => sigla({ l: LIVELLO_STATO[s] || "mu", t: t("stato_" + s) });
+// APPROVAZIONE (utente 2026-11-30): una fiera chiesta dal commerciale sta in "Proposte" finché il marketing non la
+// approva (poi "Attive"); una non approvata sta in "Archiviate", con il motivo, e si può solo guardare
+const CASSETTI = ["proposte", "attive", "archiviate"];
+const cassettoDi = (x) => (x.approvazione === "bocciata" || x.archiviata ? "archiviate" : x.approvazione === "proposta" ? "proposte" : "attive");
+const pillolaFiera = (x) => (x.approvazione === "proposta" ? sigla({ l: "acc", t: t("pill_proposta") })
+  : x.approvazione === "bocciata" ? sigla({ l: "ko", t: t("pill_bocciata") }) : pillolaStato(x.stato));
+// il motivo della non approvazione nella lingua di chi legge (dalla cronologia, tradotta dal motore)
+function motivoDi(id, eventi) {
+  const ev = (eventi || (ST.dettagli[id] || {}).eventi || []).filter((e) => e.tipo === "approvazione" && e.esito === "bocciata");
+  return ev.length ? String(ev[ev.length - 1].testo || "") : "";
+}
 
 /* ---------------------------------------------------------------------------------------- barra in alto */
 function disegnaBarra() {
@@ -164,7 +175,8 @@ function cambiaLingua(l) {
 function disegnaElenco() {
   // i filtri piccoli accanto al titolo (utente 2026-11-25, come nel pannello del marketing): Tutte, In corso,
   // Da completare, Consegnate, ognuno col suo numero; un clic mostra solo quelle
-  const tutte = (ST.io && ST.io.richieste) || [];
+  const tutteTutte = (ST.io && ST.io.richieste) || [];
+  const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto);
   const passa = (x, f) => !f || (f === "in_corso" ? x.stato !== "consegnata" : f === "da_completare" ? (x.manca || []).length > 0
     : x.stato === "consegnata");
   const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -180,11 +192,12 @@ function disegnaElenco() {
       : `<button class="eh-elimina" data-elimina="${esc(x.id)}" title="${esc(t("elimina"))}">${ic("cestino")}</button>`;
     return `<article class="scheda eh-carta" data-apri="${esc(x.id)}">
       ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "),
-        destra: pallinoNovita(novitaDi(x.id, (ST.dettagli[x.id] || {}).eventi)) + pillolaStato(x.stato) + via })}
+        destra: pallinoNovita(novitaDi(x.id, (ST.dettagli[x.id] || {}).eventi)) + pillolaFiera(x) + via })}
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
         ${righePersone(x.persone)}
+        ${x.approvazione === "bocciata" && motivoDi(x.id) ? `<div class="eh-riga c-ko">${ic("info")}<span>${esc(t("motivo", { testo: motivoDi(x.id) }))}</span></div>` : ""}
         <div class="eh-riga">${ic("materiale")}<span>${esc(t("materiali_n", { n: x.materiali }))} · ${esc(t("documenti_n", { n: x.documenti }))}</span></div>
         ${x.scadenza ? `<div class="eh-riga">${ic("scadenza")}<span>${esc(t("scadenza_il", { data: data(x.scadenza) }))}</span></div>` : ""}
         ${x.da_rivedere ? `<div class="eh-pillole">${sigla({ l: "acc", t: t("da_rivedere_n", { n: x.da_rivedere }) })}</div>` : ""}
@@ -199,14 +212,20 @@ function disegnaElenco() {
   const tutteLe = ST.vista === "tutte", cal = ST.vista === "calendario";
   // (utente 2026-11-27) sulla riga del titolo, a destra, "Nuova richiesta"; il selettore delle viste è al centro della
   // barra in alto (disegnaBarra), sotto il titolo resta la riga vuota della frase come prima
-  const nuovaR = ST.io ? `<div class="eh-vista"><button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
+  // (2026-11-30) Proposte | Attive | Archiviate, accanto a "Nuova richiesta"; le proposte col loro numero
+  const nProposte = tutteTutte.filter((x) => cassettoDi(x) === "proposte").length;
+  const cassetti = ST.io && ST.vista === "mie" ? interruttoreHTML("cassetto", [t("sotto_proposte") + (nProposte ? ` · ${nProposte}` : ""), t("sotto_attive"), t("sotto_archiviate")],
+    CASSETTI.indexOf(cassetto), { tre: true }) : "";
+  const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
   const selettore = `<div class="frase"> </div>`;
   const titolo = t(cal ? "titolo_calendario" : tutteLe ? "titolo_tutte" : "titolo_elenco");
   const accanto = cal ? `<div class="eh-filtri">${legendaCal()}</div>` : !tutteLe && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
+  // nessuna fiera del tutto: la scheda di benvenuto; nessuna in QUESTO cassetto: una riga
+  const vuotoQui = tutteTutte.length ? `<div class="eh-nessuna">${esc(t("vuoto_" + cassetto))}</div>` : vuoto;
   const testa_ = `<div class="intestazione"><div class="titoli"><div class="occhiello">${esc(t("occhiello_elenco"))}</div>
       <div class="eh-titolo-riga"><h1>${esc(titolo)}</h1>${accanto}${nuovaR}</div>${selettore}</div></div>`;
   morph($("#p-elenco"), `<div class="eh-contenuto">${testa_}
-    ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuoto)}</div>`}</div>`);
+    ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
 }
 const VISTE = ["mie", "tutte", "calendario"];
 const TITOLI_VISTE = { mie: "titolo_elenco", tutte: "titolo_tutte", calendario: "titolo_calendario" };
@@ -772,13 +791,18 @@ function aggiornaLato() {
   const d = leggiModulo(), r = ST.richiesta, nuova = !r.id, m = manca(d), sporco = daSalvare();
   morph($("#i-richiesta"), intestazioneHTML({ occhiello: t("occhiello_richiesta"), titolo: d.fiera.nome || t("titolo_nuova"),
     frase: nuova ? "" : [periodo(d.fiera.inizio, d.fiera.fine), [d.fiera.citta, d.fiera.paese].filter(Boolean).join(", ")].filter(Boolean).join(" · ") }));
-  morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaStato(r.stato) })}
+  const bocciata = !nuova && r.approvazione === "bocciata", motivo = bocciata ? motivoDi(r.id, ST.eventi) : "";
+  // una fiera non approvata si guarda soltanto (il motore rifiuta le modifiche): il modulo è spento
+  const modulo = $("#p-richiesta .eh-colonne > .colonna"); if (modulo) { modulo.inert = bocciata; modulo.classList.toggle("eh-spento", bocciata); }
+  morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
       ${nuova ? "" : `<div class="eh-riga tenue"><span>${esc(t("inviata_il", { data: data(r.creata) }))} · ${esc(t("aggiornata_il", { data: data(r.aggiornata) }))}</span></div>`}
+      ${!nuova && r.approvazione === "proposta" ? `<div class="avviso l-acc"><div class="testo">${esc(t("proposta_testo"))}</div></div>` : ""}
+      ${bocciata ? `<div class="avviso l-ko"><div class="testo">${esc(t("bocciata_testo"))}${motivo ? `<b style="margin-top:6px">${esc(t("motivo", { testo: motivo }))}</b>` : ""}</div></div>` : ""}
       ${righePersone(r.persone)}
       <div class="eh-pillole"><span class="et">${esc(t("cosa_manca"))}</span>${m.length ? m.map((x) => sigla({ l: "warn", t: t("manca_" + x) })).join("") : sigla({ l: "ok", t: t("niente_manca") })}</div>
-      <button class="pul principale${ST.invio ? " occupato" : ""}" id="b-salva" ${ST.invio || (!nuova && !sporco) ? "disabled" : ""}>${ic(nuova ? "invia" : "salva")}<span>${esc(ST.invio ? t("salvataggio") : nuova ? t("invia") : t("salva"))}</span></button>
-      ${nuova ? "" : `<div class="eh-salvato${sporco ? " da-salvare" : ""}">${esc(sporco ? t("non_salvate") : t("salvate"))}</div>`}
+      ${bocciata ? "" : `<button class="pul principale${ST.invio ? " occupato" : ""}" id="b-salva" ${ST.invio || (!nuova && !sporco) ? "disabled" : ""}>${ic(nuova ? "invia" : "salva")}<span>${esc(ST.invio ? t("salvataggio") : nuova ? t("invia") : t("salva"))}</span></button>
+      ${nuova ? "" : `<div class="eh-salvato${sporco ? " da-salvare" : ""}">${esc(sporco ? t("non_salvate") : t("salvate"))}</div>`}`}
     </div>`);
   const nomeMat = (id) => { const m = d.materiali.find((x) => x.id === id); return m ? t("tipo_" + m.tipo) : ""; };
   const nuovi = nuova ? [] : novitaDi(r.id, ST.eventi, ST.vistoPrima || ""), idNuovi = new Set(nuovi.map((e) => e.id));
@@ -791,6 +815,7 @@ function aggiornaLato() {
       : e.tipo === "versione" ? t("ev_versione", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "revisione" ? t(e.esito === "approvata" ? "ev_rev_ok" : "ev_rev_mod", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "partecipa" ? t("ev_partecipa") : e.tipo === "uscita" ? t("ev_uscita")
+      : e.tipo === "approvazione" ? t("ev_appr_" + (e.esito || "approvata")) + (e.testo ? `\n${t("motivo", { testo: e.testo })}` : "")
       : e.testo;
     // "tradotto": il testo arriva nella lingua di chi legge (motore, testoPer_); l'originale lo vede chi l'ha scritto
     return `<div class="eh-evento ${e.tipo}${marketing ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}"><span class="avatar piccolo">${esc(marketing ? "M" : iniziali(e.chi))}</span>
@@ -799,8 +824,8 @@ function aggiornaLato() {
   const bozzaCommento = $("#commento") ? $("#commento").value : "";
   morph($("#pannello-cronologia"), `${testa({ icona: "commento", titolo: t("sez_cronologia"), destra: pillolaNovita(nuovi) })}
     <div class="corpo">${nuova ? `<div class="quieto">${esc(t("commento_dopo"))}</div>` : `<div class="eh-eventi">${eventi}</div>
-      <div class="eh-commento"><span class="campo eh-area"><textarea id="commento" placeholder="${esc(t("commento_segnaposto"))}">${esc(bozzaCommento)}</textarea></span>
-      <button class="pul medio" id="b-commento">${ic("commento")}<span>${esc(t("commento_invia"))}</span></button></div>`}</div>`);
+      ${bocciata ? "" : `<div class="eh-commento"><span class="campo eh-area"><textarea id="commento" placeholder="${esc(t("commento_segnaposto"))}">${esc(bozzaCommento)}</textarea></span>
+      <button class="pul medio" id="b-commento">${ic("commento")}<span>${esc(t("commento_invia"))}</span></button></div>`}`}</div>`);
   disegnaBarra();
 }
 
@@ -932,9 +957,12 @@ async function controllaNovita() {
     if (d) {
       ST.eventi = conAttesa(id, d.eventi); ST.richiesta.stato = d.richiesta.stato; ST.richiesta.aggiornata = d.richiesta.aggiornata;
       ST.richiesta.persone = d.richiesta.persone;   // chi è entrato o uscito nel frattempo
+      const primaAppr = ST.richiesta.approvazione;
+      ST.richiesta.approvazione = d.richiesta.approvazione; ST.richiesta.archiviata = d.richiesta.archiviata;   // approvata o no nel frattempo
       segnaVisto(id, ST.eventi);                  // arrivate mentre la si guarda: segnate ora, viste all'uscita
       moduloDeiColleghi();
       aggiornaFile();
+      if (primaAppr !== ST.richiesta.approvazione) aggiornaLato();
     }
   } catch (e) {
     if (e.codice === "accesso") {                  // link spento o rifatto: via le fiere salvate, si chiede il link
@@ -1000,7 +1028,7 @@ async function salva() {
   ST.invio = true; aggiornaLato();
   try {
     const r = await chiama("salva", { id: rq.id, dati: d, base: nuova ? null : (ST.base || rq.dati || null), op: nuova ? ST.opNuova.op : nuovoOp() });
-    if (nuova) ST.opNuova = null;
+    if (nuova) { ST.opNuova = null; rq.approvazione = "proposta"; ST.cassetto = "proposte"; }   // nasce proposta (2026-11-30)
     rq.id = r.id;
     const qui = ST.richiesta === rq && ST.pagina === "richiesta";
     if (r.dati) rq.dati = r.dati;
@@ -1025,7 +1053,8 @@ async function salva() {
     // la rilettura: se non risponde non è un errore (il salvataggio è fatto; la rifà il controllo delle novità)
     chiama("leggi", { id: r.id }).then((j) => {
       if (ST.richiesta !== rq) return;
-      Object.assign(rq, { stato: j.richiesta.stato, aggiornata: j.richiesta.aggiornata, creata: j.richiesta.creata, persone: j.richiesta.persone, mia: j.richiesta.mia });
+      Object.assign(rq, { stato: j.richiesta.stato, aggiornata: j.richiesta.aggiornata, creata: j.richiesta.creata, persone: j.richiesta.persone, mia: j.richiesta.mia,
+        approvazione: j.richiesta.approvazione, archiviata: j.richiesta.archiviata });
       ST.eventi = conAttesa(r.id, j.eventi); aggiornaFile();
     }).catch(() => { _rileggi = true; });
     aggiornaElenco();
@@ -1099,6 +1128,8 @@ function lega() {
     const el_ = el.closest("[data-elimina]"); if (el_) { eliminaFiera(el_.dataset.elimina); return; }
     const la = el.closest("[data-lascia]"); if (la) { lasciaFiera(la.dataset.lascia); return; }
     const pa = el.closest("[data-partecipa]"); if (pa) { partecipa(pa.dataset.partecipa, pa); return; }
+    const cs = el.closest('[data-int="cassetto"] button');
+    if (cs) { const i = scegliInterruttore(cs.closest("[data-int]"), cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
     const vi = el.closest('[data-int="vista"] button');
     if (vi) {
       const i = scegliInterruttore(vi.closest("[data-int]"), vi);
