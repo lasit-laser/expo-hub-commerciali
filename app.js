@@ -407,7 +407,7 @@ function materialeHTML(m) {
     <div class="eh-mat-testa"><span class="tessera piccola">${ic("materiale")}</span><b>${esc(t("tipo_" + (m.tipo || "stand")))}</b>
       ${conLavoro(id) ? "" : `<button class="pul medio" data-togli="${esc(id)}">${ic("cestino")}<span>${esc(t("mat_togli"))}</span></button>`}</div>
     <div data-fase="${esc(id)}">${faseMatHTML(id)}</div>
-    <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${((ST.richiesta.fasi || {})[id] || {}).fase === "info" ? "" : "hidden"}>
+    <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${((ST.richiesta.fasi || {})[id] || {}).nota === "info" ? "" : "hidden"}>
       <span class="campo eh-area"><textarea data-risposta-testo="${esc(id)}" maxlength="4000" placeholder="${esc(t("info_segnaposto"))}"></textarea></span>
       <button class="pul principale medio" data-rispondi="${esc(id)}">${ic("invia")}<span>${esc(t("info_rispondi"))}</span></button></div>
     <div class="eh-campi">
@@ -432,13 +432,16 @@ function materialeHTML(m) {
 function faseMatHTML(id) {
   const f = ((ST.richiesta && ST.richiesta.fasi) || {})[id];
   if (!f) return "";
+  // (2026-11-30) gli stati di prima (Nuova, In lavorazione, In revisione, Approvata, Consegnata) + la nota
+  const stato = f.stato || "inviata";
   const tocca = f.tocca === "commerciale" ? sigla({ l: "ko", t: t("tocca_te") }) : f.tocca === "marketing" ? sigla({ l: "mu", t: t("tocca_marketing") }) : "";
+  const nota = f.nota ? sigla({ l: f.nota === "modifiche" ? "acc" : "ko", t: t("nota_" + f.nota) }) : "";
   const filo = ST.eventi.filter((e) => String(e.materiale) === id && (e.tipo === "info" || e.tipo === "risposta_info")).map((e) => {
     const mk = e.chi === "marketing" || e.chi === "Marketing";
     return `<div class="eh-info ${mk ? "domanda" : "risposta"}"><b>${esc(mk ? t("info_marketing") : e.chi)}</b> · <span class="c-tenue">${esc(data(e.quando, true))}</span><div>${esc(e.testo)}</div></div>`;
   }).join("");
-  return `<div class="eh-fase">${sigla({ l: FASE_LIV[f.fase] || "mu", t: t("fase_" + f.fase) })}${tocca}</div>
-    ${f.fase === "misure" ? `<div class="eh-info domanda"><div>${esc(t("mat_misure_testo"))}</div></div>` : ""}${filo ? `<div class="eh-filo">${filo}</div>` : ""}`;
+  return `<div class="eh-fase">${pillolaStato(stato)}${nota}${tocca}</div>
+    ${f.nota === "misure" ? `<div class="eh-info domanda"><div>${esc(t("mat_misure_testo"))}</div></div>` : ""}${filo ? `<div class="eh-filo">${filo}</div>` : ""}`;
 }
 async function rispondiInfo(materiale) {
   const rq = ST.richiesta, el = $(`[data-risposta-testo="${CSS.escape(materiale)}"]`), testo = el ? el.value.trim() : "";
@@ -447,7 +450,8 @@ async function rispondiInfo(materiale) {
     await chiama("risposta_info", { id: rq.id, materiale, testo, op: nuovoOp() });
     el.value = "";
     // subito sullo schermo (la rilettura può arrivare un attimo prima che il motore la veda: poi la corregge il controllo)
-    rq.fasi = Object.assign({}, rq.fasi, { [materiale]: { fase: "risposta", tocca: "marketing", domanda: "" } });
+    const prima = (rq.fasi || {})[materiale] || {};
+    rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, { nota: "", tocca: "marketing", domanda: "" }) });
     ST.eventi = ST.eventi.concat([{ id: "locale-" + Date.now(), tipo: "risposta_info", materiale, testo, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() }]);
     aggiornaFile();
     const j = await chiama("leggi", { id: rq.id });
@@ -938,7 +942,7 @@ function aggiornaFile() {
   $$("[data-allegati]").forEach((el) => morph(el, listaFile("materiale", el.dataset.allegati)));
   // (2026-11-30) la fase dei materiali e la casella per rispondere al marketing
   $$("[data-fase]").forEach((el) => morph(el, faseMatHTML(el.dataset.fase)));
-  $$("[data-rispondi-box]").forEach((el) => { el.hidden = (((ST.richiesta && ST.richiesta.fasi) || {})[el.dataset.rispondiBox] || {}).fase !== "info"; });
+  $$("[data-rispondi-box]").forEach((el) => { el.hidden = (((ST.richiesta && ST.richiesta.fasi) || {})[el.dataset.rispondiBox] || {}).nota !== "info"; });
   $$("[data-versioni]").forEach((el) => morph(el, versioniHTML(el.dataset.versioni)));
   aggiornaLato();
 }
@@ -1156,9 +1160,9 @@ function aggiornaLato() {
       ${nuova ? "" : `<div class="eh-riga tenue"><span>${esc(t("inviata_il", { data: data(r.creata) }))} · ${esc(t("aggiornata_il", { data: data(r.aggiornata) }))}</span></div>`}
       ${nuova ? "" : !r.approvazione && !bloccata
         // (utente 2026-11-30) lo stato della fiera si cambia anche da qui, come nel pannello del marketing
-        ? `<div class="eh-riga eh-isc"><span>${esc(t("stato_fiera"))}</span><button class="tendina" data-campo="isc-${esc(r.id)}" data-isc-tendina="1" data-v="${esc(r.iscrizione || "iscritta")}"><span class="va">${esc(t(r.iscrizione === "attesa" ? "pill_attesa" : "pill_iscritta"))}</span>${ic("giu")}</button>${r.motivo_archivio === "conclusa" ? sigla({ l: "mu", t: t("pill_conclusa") }) : ""}</div>`
+        ? `<div class="eh-isc"><span class="et">${esc(t("stato_fiera"))}</span><span class="eh-isc-dx">${r.motivo_archivio === "conclusa" ? sigla({ l: "mu", t: t("pill_conclusa") }) : ""}<button class="pul medio eh-isc-pul" data-campo="isc-${esc(r.id)}" data-isc-tendina="1" data-v="${esc(r.iscrizione || "iscritta")}"><span>${esc(t(r.iscrizione === "attesa" ? "pill_attesa" : "pill_iscritta"))}</span>${ic("giu")}</button></span></div>`
         : `<div class="eh-riga"><span>${esc(t("stato_fiera"))}: <b>${esc(t("sf_" + (r.fase === "archiviata" ? (r.motivo_archivio || "manuale") : r.fase === "proposta" ? "proposta" : (r.iscrizione === "attesa" ? "attesa" : "iscritta"))))}</b></span></div>`}
-      ${!nuova && r.materiali_aperti ? `<div class="eh-riga eh-isc"><span>${esc(t("lavorazione"))}</span><span class="eh-pillole">${lavoroHTML(r)}</span></div>` : ""}
+      ${!nuova && r.materiali_aperti ? `<div class="eh-isc"><span class="et">${esc(t("lavorazione"))}</span><span class="eh-isc-dx">${lavoroHTML(r)}</span></div>` : ""}
       ${!nuova && r.approvazione === "proposta" ? `<div class="avviso l-acc"><div class="testo">${esc(t("proposta_testo"))}</div></div>` : ""}
       ${bocciata ? `<div class="avviso l-ko"><div class="testo">${esc(t("bocciata_testo"))}${motivo ? `<b style="margin-top:6px">${esc(t("motivo", { testo: motivo }))}</b>` : ""}</div></div>` : ""}
       ${nonAmmessi ? `<div class="avviso l-ko"><div class="testo">${esc(t("non_ammessi_bloccata"))}</div></div>` : ""}
@@ -1186,6 +1190,8 @@ function aggiornaLato() {
       : e.tipo === "info" ? t("ev_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "risposta_info" ? t("ev_risposta_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "lavorazione" ? t("ev_lavorazione", { mat: nomeMat(e.materiale) }) : e.tipo === "pronto" ? t("ev_pronto", { mat: nomeMat(e.materiale) })
+      : e.tipo === "stato_materiale" ? t("ev_stato_mat", { mat: nomeMat(e.materiale), stato: t("stato_" + e.esito) })
+      : e.tipo === "riaperto" ? t("ev_stato_mat", { mat: nomeMat(e.materiale), stato: t("stato_inviata") })
       : e.testo;
     // "tradotto": il testo arriva nella lingua di chi legge (motore, testoPer_); l'originale lo vede chi l'ha scritto
     return `<div class="eh-evento ${e.tipo}${marketing ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}"><span class="avatar piccolo">${esc(marketing ? "M" : iniziali(e.chi))}</span>
