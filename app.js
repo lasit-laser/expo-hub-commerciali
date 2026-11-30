@@ -529,6 +529,7 @@ function disegnaRichiesta(d) {
 
         <section class="scheda">${testa({ icona: "documento", titolo: t("sez_documenti") })}
           <div class="corpo">
+            <div id="cartelle">${cartelleHTML()}</div>
             <div class="eh-rilascio" id="rilascio">${ic("carica")}<span>${esc(t("doc_trascina"))}</span>
               <button class="pul medio" id="b-scegli">${ic("documento")}<span>${esc(t("doc_scegli"))}</span></button></div>
             <div id="lettura">${letturaHTML()}</div>
@@ -581,6 +582,24 @@ function leggiModulo() {
 }
 
 /* ---------------------------------------------------------------------------------------- file */
+// LE CARTELLE DELLA FIERA SUL SERVER (utente 2026-11-30): nella sezione dei documenti dell'allestitore si vedono le
+// cartelle, non i file; il clic apre la cartella in Esplora file e i documenti si mettono lì. Un sito non può aprire una
+// cartella del PC o del server: lo fa Windows col link expohub:// (percorso in base64url), che impara una volta sola
+// col file apri-cartelle-expohub.reg (pubblicato con la pagina). Gli stessi nomi in pannello/expohub/archivio.py.
+const CARTELLE = ["Proposte allestitori", "Contratto allestitore", "Contratto fiera", "Pass allestitore", "Layout stand e padiglione",
+  "Grafiche stand", "Documenti generali"];
+function linkCartella(percorso) {
+  const b = btoa(String.fromCharCode(...new TextEncoder().encode(percorso))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return "expohub://apri/?p=" + b;
+}
+function cartelleHTML() {
+  const r = ST.richiesta;
+  if (!r || !r.id) return `<div class="quieto">${esc(t("cartelle_nuova"))}</div>`;
+  if (!r.server) return `<div class="quieto">${esc(t("cartelle_attesa"))}</div>`;
+  return `<div class="eh-cartelle">${CARTELLE.map((n, i) => `<a class="eh-cartella" href="${esc(linkCartella(r.server + "\\" + n))}" title="${esc(r.server + "\\" + n)}">
+      <span class="tessera piccola">${ic("cartella")}</span><span>${esc(t("cartella_" + i))}</span></a>`).join("")}</div>
+    <div class="eh-cartelle-aiuto">${esc(t("cartelle_aiuto"))} <a href="apri-cartelle-expohub.reg" download>${esc(t("cartelle_attiva"))}</a></div>`;
+}
 function listaFile(categoria, materiale = "") {
   const caricati = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === categoria && (categoria !== "materiale" || e.materiale === materiale));
   const inCorso = ST.caricamenti.filter((c) => c.categoria === categoria && (categoria !== "materiale" || c.materiale === materiale) && c.stato !== "ok");
@@ -794,6 +813,7 @@ function aggiornaLato() {
   const bocciata = !nuova && r.approvazione === "bocciata", motivo = bocciata ? motivoDi(r.id, ST.eventi) : "";
   // una fiera non approvata si guarda soltanto (il motore rifiuta le modifiche): il modulo è spento
   const modulo = $("#p-richiesta .eh-colonne > .colonna"); if (modulo) { modulo.inert = bocciata; modulo.classList.toggle("eh-spento", bocciata); }
+  if ($("#cartelle")) morph($("#cartelle"), cartelleHTML());          // il percorso arriva quando il pannello le ha create
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
       ${nuova ? "" : `<div class="eh-riga tenue"><span>${esc(t("inviata_il", { data: data(r.creata) }))} · ${esc(t("aggiornata_il", { data: data(r.aggiornata) }))}</span></div>`}
@@ -959,10 +979,11 @@ async function controllaNovita() {
       ST.richiesta.persone = d.richiesta.persone;   // chi è entrato o uscito nel frattempo
       const primaAppr = ST.richiesta.approvazione;
       ST.richiesta.approvazione = d.richiesta.approvazione; ST.richiesta.archiviata = d.richiesta.archiviata;   // approvata o no nel frattempo
+      const primaServer = ST.richiesta.server; ST.richiesta.server = d.richiesta.server;           // cartelle create nel frattempo
       segnaVisto(id, ST.eventi);                  // arrivate mentre la si guarda: segnate ora, viste all'uscita
       moduloDeiColleghi();
       aggiornaFile();
-      if (primaAppr !== ST.richiesta.approvazione) aggiornaLato();
+      if (primaAppr !== ST.richiesta.approvazione || primaServer !== ST.richiesta.server) aggiornaLato();
     }
   } catch (e) {
     if (e.codice === "accesso") {                  // link spento o rifatto: via le fiere salvate, si chiede il link
@@ -1054,7 +1075,7 @@ async function salva() {
     chiama("leggi", { id: r.id }).then((j) => {
       if (ST.richiesta !== rq) return;
       Object.assign(rq, { stato: j.richiesta.stato, aggiornata: j.richiesta.aggiornata, creata: j.richiesta.creata, persone: j.richiesta.persone, mia: j.richiesta.mia,
-        approvazione: j.richiesta.approvazione, archiviata: j.richiesta.archiviata });
+        approvazione: j.richiesta.approvazione, archiviata: j.richiesta.archiviata, server: j.richiesta.server });
       ST.eventi = conAttesa(r.id, j.eventi); aggiornaFile();
     }).catch(() => { _rileggi = true; });
     aggiornaElenco();
