@@ -745,7 +745,6 @@ function cartelleHTML() {
       : `<span class="eh-cartella" data-cartella-i="${i}">${dentro}</span>`;
   }).join("");
   const aiuto = spenta ? "" : `<div class="eh-cartelle-aiuto">${esc(t(r.id ? "cartelle_trascina" : "cartelle_trascina_nuova"))}`
-    + (EXPO.servizio_file ? "" : ` ${esc(t("server_spento"))}`)
     + (r.server ? `<br>${esc(t("cartelle_aiuto"))} <a href="apri-cartelle-expohub.reg" download>${esc(t("cartelle_attiva"))}</a>` : "") + `</div>`;
   return `<div class="eh-cartelle">${tessere}</div>${aiuto}`;
 }
@@ -755,7 +754,14 @@ const mieiSuServer = () => (ST.suServer || []).filter((v) => v.per === ST.richie
 function documentiHTML() {
   const nelServer = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === "server");
   const riga = (nome, peso_, coda) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(nome)}</span><span class="peso">${esc(peso(peso_))}</span>${coda}</div>`;
+  // di passaggio su Drive (già caricati, in attesa del PC del marketing) e quelli che stanno salendo su Drive
+  const inArrivo = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === "transito");
+  const suDrive = ST.caricamenti.filter((c) => c.categoria === "transito" && c.stato !== "ok" && (c.per === ST.richiesta || (c.rid && ST.richiesta && c.rid === ST.richiesta.id)));
   const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") })))
+    .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }))))
+    .concat(suDrive.map((c) => riga((CARTELLE[+c.materiale] || "") + " › " + c.nome, c.dimensione,
+      c.stato === "su" ? `<div class="eh-avanzamento" title="${esc(t("server_su", { p: Math.round(c.p * 100) }))}"><div style="transform:scaleX(${c.p.toFixed(3)})"></div></div>`
+      : c.stato === "coda" ? sigla({ l: "mu", t: t(c.rid ? "doc_in_coda" : "server_coda") }) : sigla({ l: "ko", t: t("server_errore") }))))
     .concat(mieiSuServer().map((v) => riga(CARTELLE[v.cartella] + " › " + v.nome, v.dimensione,
       v.stato === "su" ? `<div class="eh-avanzamento" title="${esc(t("server_su", { p: Math.round(v.p * 100) }))}"><div style="transform:scaleX(${v.p.toFixed(3)})"></div></div>`
       : v.stato === "coda" ? sigla({ l: "mu", t: t("server_coda") }) : v.stato === "spento" ? sigla({ l: "warn", t: t("server_non_attivo") })
@@ -771,12 +777,14 @@ function aggiungiAlServer(files, i) {
   const r = ST.richiesta;
   if (!r || r.approvazione === "bocciata" || !(i >= 0 && i < CARTELLE.length)) return;
   leggiDocumenti(Array.from(files));
+  // (2026-11-30) senza servizio sul server: il file va su Drive DI PASSAGGIO (categoria "transito", con la cartella)
+  // e il programma sempre attivo sul PC del marketing (expohub_cartelle.pyw) lo mette nella cartella del server
+  if (!EXPO.servizio_file) { aggiungiFile(files, "transito", String(i)); return; }
   ST.suServer = ST.suServer || [];
   for (const file of files) {
-    const v = { id: Math.random().toString(36).slice(2), nome: file.name, dimensione: file.size, file, cartella: i, p: 0, per: r, rid: r.id || null,
-      stato: EXPO.servizio_file ? "coda" : "spento" };
+    const v = { id: Math.random().toString(36).slice(2), nome: file.name, dimensione: file.size, file, cartella: i, p: 0, per: r, rid: r.id || null, stato: "coda" };
     ST.suServer.push(v);
-    if (v.rid && v.stato === "coda") caricaSulServer(v);
+    if (v.rid) caricaSulServer(v);
   }
   aggiornaFile();
 }
@@ -999,8 +1007,8 @@ function manca(d) {
   const out = [];
   if (!d.fiera.inizio) out.push("date");
   if (!d.fiera.stand) out.push("stand");
-  const doc = ST.eventi.some((e) => e.tipo === "file" && (e.categoria === "allestitore" || e.categoria === "server"))
-    || ST.caricamenti.some((c) => c.categoria === "allestitore" && c.stato !== "errore") || mieiSuServer().some((v) => v.stato === "coda" || v.stato === "su" || v.stato === "ok");
+  const doc = ST.eventi.some((e) => e.tipo === "file" && (e.categoria === "allestitore" || e.categoria === "server" || e.categoria === "transito"))
+    || ST.caricamenti.some((c) => (c.categoria === "allestitore" || c.categoria === "transito") && c.stato !== "errore") || mieiSuServer().some((v) => v.stato === "coda" || v.stato === "su" || v.stato === "ok");
   if (!doc) out.push("documenti");
   if (!d.materiali.length) out.push("materiali");
   else if (d.materiali.some((m) => !m.scadenza)) out.push("scadenze");
