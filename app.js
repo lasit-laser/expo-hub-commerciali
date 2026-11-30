@@ -671,13 +671,16 @@ function crmCompila(campi) {
   segnaLetti();
   return n;
 }
-// la pagina della fiera nel CRM (una volta per fiera del CRM, poi dalla memoria)
-async function crmPagina(id, forza = false) {
+// la pagina della fiera nel CRM, riletta OGNI volta che si apre la fiera o la vista CRM (utente 2026-11-30: i
+// commerciali completano la Summary nel tempo, es. il costo dopo una settimana). Mentre rilegge resta quella di prima
+// (niente "Lettura…" che lampeggia); un errore nella rilettura non toglie i dati già mostrati.
+async function crmPagina(id) {
   const C = ST.crm;
-  if (!C || (!forza && C.pagine[id])) { crmDisegna(); return; }
-  C.pagine[id] = { stato: "lettura" }; crmDisegna();
+  if (!C) return;
+  const prima = C.pagine[id] && C.pagine[id].stato === "ok" ? C.pagine[id] : null;
+  if (!prima) { C.pagine[id] = { stato: "lettura" }; crmDisegna(); }
   try { const j = await chiama("crm_fiera", { crm: id }); C.pagine[id] = j.fiera ? Object.assign({ stato: "ok" }, j.fiera) : { stato: "sparita" }; }
-  catch (e) { C.pagine[id] = { stato: e.codice === "crm_spento" ? "spento" : "errore" }; }
+  catch (e) { if (!prima) C.pagine[id] = { stato: e.codice === "crm_spento" ? "spento" : "errore" }; }
   if (ST.crm === C) crmDisegna();
 }
 // la vista CRM al posto del modulo (il modulo resta sotto, nascosto: niente si perde)
@@ -1304,7 +1307,7 @@ function lega() {
     const csg = el.closest("[data-crm-scegli]"); if (csg) { crmScegli(csg); return; }
     if (el.closest("[data-crm-metti]")) { crmCollega("nessuna"); return; }
     if (el.closest("[data-crm-riprova]")) { crmCerca(true); return; }
-    const crc = el.closest("[data-crm-ricarica]"); if (crc) { crmPagina(crc.dataset.crmRicarica, true); return; }
+    const crc = el.closest("[data-crm-ricarica]"); if (crc) { crmPagina(crc.dataset.crmRicarica); return; }
     const cs = el.closest('[data-int="cassetto"] button');
     if (cs) { const i = scegliInterruttore(cs.closest("[data-int]"), cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
     const vi = el.closest('[data-int="vista"] button');
