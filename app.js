@@ -124,6 +124,14 @@ function pillolaFiera(x) {
   if (l.totale && l.pronti === l.totale) return sigla({ l: "ok", t: t("pill_pronti") });
   return sigla({ l: "acc", t: t("pill_iscritta") });
 }
+// (2026-11-30) la LAVORAZIONE GRAFICA della fiera, separata dallo stato della fiera: quanti materiali toccano a te, al
+// marketing, quanti sono pronti
+function lavoroHTML(x) {
+  const l = lavoroDi(x);
+  if (!l.totale) return sigla({ l: "mu", t: t("lav_nessuno") });
+  return [l.commerciale ? sigla({ l: "ko", t: t("pill_tocca_te", { n: l.commerciale }) }) : "", l.marketing ? sigla({ l: "acc", t: t("pill_al_marketing", { n: l.marketing }) }) : "",
+    sigla({ l: l.pronti === l.totale ? "ok" : "mu", t: t("lav_pronti", { n: l.pronti, tot: l.totale }) })].join("");
+}
 // la fase di un materiale (motore, faseMateriale_): colore della pillola
 const FASE_LIV = { richiesto: "acc", misure: "ko", info: "ko", risposta: "acc", lavorazione: "acc", bozza: "ko", modifiche: "acc", approvato: "ok", pronto: "ok" };
 // il motivo della non approvazione nella lingua di chi legge (dalla cronologia, tradotta dal motore)
@@ -1146,13 +1154,15 @@ function aggiornaLato() {
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
       ${nuova ? "" : `<div class="eh-riga tenue"><span>${esc(t("inviata_il", { data: data(r.creata) }))} · ${esc(t("aggiornata_il", { data: data(r.aggiornata) }))}</span></div>`}
-      ${nuova ? "" : `<div class="eh-riga"><span>${esc(t("stato_fiera"))}: <b>${esc(t("sf_" + (r.fase === "archiviata" ? (r.motivo_archivio || "manuale") : r.fase === "proposta" ? "proposta" : (r.iscrizione === "attesa" ? "attesa" : "iscritta"))))}</b></span></div>`}
+      ${nuova ? "" : !r.approvazione && !bloccata
+        // (utente 2026-11-30) lo stato della fiera si cambia anche da qui, come nel pannello del marketing
+        ? `<div class="eh-riga eh-isc"><span>${esc(t("stato_fiera"))}</span><button class="tendina" data-campo="isc-${esc(r.id)}" data-isc-tendina="1" data-v="${esc(r.iscrizione || "iscritta")}"><span class="va">${esc(t(r.iscrizione === "attesa" ? "pill_attesa" : "pill_iscritta"))}</span>${ic("giu")}</button>${r.motivo_archivio === "conclusa" ? sigla({ l: "mu", t: t("pill_conclusa") }) : ""}</div>`
+        : `<div class="eh-riga"><span>${esc(t("stato_fiera"))}: <b>${esc(t("sf_" + (r.fase === "archiviata" ? (r.motivo_archivio || "manuale") : r.fase === "proposta" ? "proposta" : (r.iscrizione === "attesa" ? "attesa" : "iscritta"))))}</b></span></div>`}
+      ${!nuova && r.materiali_aperti ? `<div class="eh-riga eh-isc"><span>${esc(t("lavorazione"))}</span><span class="eh-pillole">${lavoroHTML(r)}</span></div>` : ""}
       ${!nuova && r.approvazione === "proposta" ? `<div class="avviso l-acc"><div class="testo">${esc(t("proposta_testo"))}</div></div>` : ""}
       ${bocciata ? `<div class="avviso l-ko"><div class="testo">${esc(t("bocciata_testo"))}${motivo ? `<b style="margin-top:6px">${esc(t("motivo", { testo: motivo }))}</b>` : ""}</div></div>` : ""}
       ${nonAmmessi ? `<div class="avviso l-ko"><div class="testo">${esc(t("non_ammessi_bloccata"))}</div></div>` : ""}
-      ${!nuova && r.fase === "attiva" && r.iscrizione === "attesa" ? `<div class="avviso l-warn"><div class="testo">${esc(t("attesa_testo"))}</div>
-        <div class="eh-azioni" style="margin-top:10px"><button class="pul principale medio" data-iscrizione="iscritta">${ic("ok")}<span>${esc(t("b_iscritti"))}</span></button>
-        <button class="pul medio" data-iscrizione="non_ammessi">${ic("chiudi")}<span>${esc(t("b_non_ammessi"))}</span></button></div></div>` : ""}
+      ${!nuova && r.fase === "attiva" && r.iscrizione === "attesa" ? `<div class="avviso l-warn"><div class="testo">${esc(t("attesa_testo"))}</div></div>` : ""}
       ${!nuova && r.motivo_archivio === "conclusa" ? `<div class="avviso l-acc"><div class="testo">${esc(t("conclusa_testo"))}</div></div>` : ""}
       ${righePersone(r.persone)}
       <div class="eh-pillole"><span class="et">${esc(t("cosa_manca"))}</span>${m.length ? m.map((x) => sigla({ l: "warn", t: t("manca_" + x) })).join("") : sigla({ l: "ok", t: t("niente_manca") })}</div>
@@ -1561,7 +1571,24 @@ function lega() {
     const togli = el.closest("[data-togli]");
     if (togli) { const m = togli.closest(".eh-mat-gruppo"); if (m) m.remove(); aggiornaLato(); return; }
     // (2026-11-30) lista d'attesa, risposte al marketing, pannelli dello stand
-    const isc = el.closest("#p-richiesta [data-iscrizione]"); if (isc) { cambiaIscrizione(isc.dataset.iscrizione); return; }
+    const isc = el.closest("#p-richiesta [data-isc-tendina]");
+    if (isc) {
+      apriTendina(isc, { scelte: [["iscritta", t("pill_iscritta")], ["attesa", t("pill_attesa")], ["non_ammessi", t("pill_non_ammessi")]].map(([v, et]) => [v, et, v === isc.dataset.v]) },
+        (v) => { if (v !== isc.dataset.v) cambiaIscrizione(v); });
+      return;
+    }
+    // (2026-11-30) il clic su una cartella: se dopo 2 secondi la pagina ha ancora il fuoco, Windows non sa aprire il
+    // collegamento (manca il file .reg su questo PC): lo si dice, con il file da scaricare
+    if (el.closest("a.eh-cartella[href]")) {
+      let uscita = false;
+      const via = () => { uscita = true; };
+      window.addEventListener("blur", via, { once: true });
+      setTimeout(() => {
+        window.removeEventListener("blur", via);
+        if (!uscita && document.hasFocus()) dialogo({ tipo: "avviso", titolo: t("cartelle_no_titolo"), testo: t("cartelle_no_testo"), si: t("cartelle_no_scarica") })
+          .then((si) => { if (si) { const a = document.createElement("a"); a.href = "apri-cartelle-expohub.reg"; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); } });
+      }, 2000);
+    }
     const rsp = el.closest("[data-rispondi]"); if (rsp) { rispondiInfo(rsp.dataset.rispondi); return; }
     if (el.closest("#b-pannello")) {
       if ($("#pann-vuoto")) $("#pann-vuoto").remove();
