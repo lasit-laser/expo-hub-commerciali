@@ -865,13 +865,14 @@ function crmScegli(b) {
 /* ---------------------------------------------------------------------------------------- file */
 // LE CARTELLE DELLA FIERA SUL SERVER (utente 2026-11-30): nella sezione dei documenti dell'allestitore si vedono le
 // cartelle, non i file; il clic apre la cartella in Esplora file e i documenti si mettono lì. Un sito non può aprire una
-// cartella del PC o del server: lo fa Windows col link expohub:// (percorso in base64url), che impara una volta sola
-// col file apri-cartelle-expohub.reg (pubblicato con la pagina). Gli stessi nomi in pannello/expohub/archivio.py.
+// cartella del PC o del server: lo fa Windows col link expohub:// (percorso codificato come in un URL), che impara una
+// volta sola col file apri-cartelle-expohub.reg (pubblicato con la pagina). (2026-12-01) Il .reg NON usa più PowerShell
+// (Defender lo bloccava come "Trojan:PowerShell/Powdow"): avvia wscript con lo script apri-cartella.js che sta sul
+// server in FIERE\_Expo Hub (cartella nascosta) e apre solo cartelle sotto FIERE. Gli stessi nomi in archivio.py.
 const CARTELLE = ["Proposte allestitori", "Contratto allestitore", "Contratto fiera", "Pass allestitore", "Layout stand e padiglione",
   "Grafiche stand", "Documenti generali"];
 function linkCartella(percorso) {
-  const b = btoa(String.fromCharCode(...new TextEncoder().encode(percorso))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return "expohub://apri/?p=" + b;
+  return "expohub://apri/?p=" + encodeURIComponent(percorso);
 }
 // (2026-11-30) le cartelle sono anche il posto dove TRASCINARE i documenti: il file va in quella cartella sul server
 // (servizio dei file sul server LASIT, raggiunto via VPN: EXPO.servizio_file) e intanto si legge per compilare i campi

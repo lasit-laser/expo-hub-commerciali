@@ -306,6 +306,8 @@ span.eh-cartella { cursor: default; }
    di CARTELLE (gli indici dei file in arrivo) non cambia. */
 .eh-cartelle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
 .eh-cartella[data-cartella-i="5"] { grid-column: 1 / -1; order: -1; }
+/* (utente 2026-12-01) "Grafiche stand", da sola in cima: riquadro più alto, icona e scritta al centro */
+.eh-cartella[data-cartella-i="5"] { justify-content: center; min-height: 64px; font-size: 14px; }
 /* sul telefono una colonna sola (sempre con Grafiche stand in cima) */
 @media (max-width: 640px) { .eh-cartelle { grid-template-columns: 1fr; } }
 .eh-cartella { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 12px; text-decoration: none;
