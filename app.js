@@ -105,6 +105,8 @@ function peso(n) {
 const iniziali = (nome) => String(nome || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
 const LIVELLO_STATO = { inviata: "acc", in_lavorazione: "warn", in_revisione: "warn", approvata: "ok", consegnata: "ok" };
 const pillolaStato = (s) => sigla({ l: LIVELLO_STATO[s] || "mu", t: t("stato_" + s) });
+// (utente 2026-12-01) i MATERIALI col nome del pannello: il primo stato è "Nuova" (la richiesta della fiera resta "Inviata")
+const nomeStatoMat = (s) => t(s === "inviata" ? "stato_nuova" : "stato_" + s);
 // APPROVAZIONE (utente 2026-11-30): una fiera chiesta dal commerciale sta in "Proposte" finché il marketing non la
 // approva (poi "Attive"); una non approvata sta in "Archiviate", con il motivo, e si può solo guardare
 const CASSETTI = ["proposte", "attive", "archiviate"];
@@ -443,7 +445,7 @@ function faseMatHTML(id) {
   // (utente 2026-12-01) lo stato si cambia anche da qui, come dalla tendina del pannello: lo vedono tutti e due
   const rq = ST.richiesta, cambia = rq.materiali_aperti && !rq.bloccata;
   const st = cambia ? `<button class="pul medio eh-isc-pul eh-stato-mat" data-campo="smat-${esc(id)}" data-stato-mat="${esc(id)}" data-v="${esc(stato)}" data-tip="${esc(t("stato_mat_tip"))}">`
-    + `<span class="eh-punto l-${LIVELLO_STATO[stato] || "mu"}"></span><span>${esc(t("stato_" + stato))}</span>${ic("giu")}</button>` : pillolaStato(stato);
+    + `<span class="eh-punto l-${LIVELLO_STATO[stato] || "mu"}"></span><span>${esc(nomeStatoMat(stato))}</span>${ic("giu")}</button>` : sigla({ l: LIVELLO_STATO[stato] || "mu", t: nomeStatoMat(stato) });
   return `<div class="eh-fase">${st}${nota}${tocca}</div>
     ${f.nota === "misure" ? `<div class="eh-info domanda"><div>${esc(t("mat_misure_testo"))}</div></div>` : ""}${filo ? `<div class="eh-filo">${filo}</div>` : ""}`;
 }
@@ -1216,8 +1218,8 @@ function aggiornaLato() {
       : e.tipo === "info" ? t("ev_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "risposta_info" ? t("ev_risposta_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "lavorazione" ? t("ev_lavorazione", { mat: nomeMat(e.materiale) }) : e.tipo === "pronto" ? t("ev_pronto", { mat: nomeMat(e.materiale) })
-      : e.tipo === "stato_materiale" ? t("ev_stato_mat", { mat: nomeMat(e.materiale), stato: t("stato_" + e.esito) })
-      : e.tipo === "riaperto" ? t("ev_stato_mat", { mat: nomeMat(e.materiale), stato: t("stato_inviata") })
+      : e.tipo === "stato_materiale" ? t("ev_stato_mat", { mat: nomeMat(e.materiale), stato: nomeStatoMat(e.esito) })
+      : e.tipo === "riaperto" ? t("ev_stato_mat", { mat: nomeMat(e.materiale), stato: nomeStatoMat("inviata") })
       : e.testo;
     // "tradotto": il testo arriva nella lingua di chi legge (motore, testoPer_); l'originale lo vede chi l'ha scritto
     return `<div class="eh-evento ${e.tipo}${marketing ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}"><span class="avatar piccolo">${esc(marketing ? "M" : iniziali(e.chi))}</span>
@@ -1605,7 +1607,7 @@ function lega() {
     // (2026-11-30) lista d'attesa, risposte al marketing, pannelli dello stand
     const sm = el.closest("#p-richiesta [data-stato-mat]");
     if (sm) {
-      apriTendina(sm, { scelte: STATI_MAT.map((v) => [v, t("stato_" + v), v === sm.dataset.v]) },
+      apriTendina(sm, { scelte: STATI_MAT.map((v) => [v, nomeStatoMat(v), v === sm.dataset.v]) },
         (v) => { if (v !== sm.dataset.v) cambiaStatoMat(sm.dataset.statoMat, v); });
       return;
     }

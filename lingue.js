@@ -68,6 +68,7 @@ const LINGUE = {
     lavorazione: "Lavorazione grafica", lav_nessuno: "Nessun materiale", lav_pronti: "Pronti {n}/{tot}", cartelle_no_titolo: "La cartella non si è aperta?", cartelle_no_testo: "Su questo PC Windows non sa ancora aprire le cartelle di Expo Hub. Scarica il file, aprilo con un doppio clic e conferma (una volta sola per PC). Serve anche la VPN.", cartelle_no_scarica: "Scarica il file",
     nota_info: "Il marketing aspetta la tua risposta", nota_misure: "Mancano le misure", nota_modifiche: "Modifiche chieste", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Lo stato del materiale: cambialo quando serve, il marketing lo vede subito",
+    stato_nuova: "Nuova",
     lingua: "Lingua", annulla: "Annulla" },
 
   en: { _nome: "English",
@@ -136,6 +137,7 @@ const LINGUE = {
     lavorazione: "Graphics work", lav_nessuno: "No materials", lav_pronti: "Ready {n}/{tot}", cartelle_no_titolo: "The folder did not open?", cartelle_no_testo: "Windows on this PC does not yet know how to open Expo Hub folders. Download the file, double-click it and confirm (once per PC). You also need the VPN.", cartelle_no_scarica: "Download the file",
     nota_info: "Marketing is waiting for your answer", nota_misure: "Sizes missing", nota_modifiche: "Changes requested", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Material status: change it when needed, marketing sees it right away",
+    stato_nuova: "New",
     lingua: "Language", annulla: "Cancel" },
 
   fr: { _nome: "Français",
@@ -204,6 +206,7 @@ const LINGUE = {
     lavorazione: "Travail graphique", lav_nessuno: "Aucun support", lav_pronti: "Prêts {n}/{tot}", cartelle_no_titolo: "Le dossier ne s'est pas ouvert ?", cartelle_no_testo: "Sur ce PC, Windows ne sait pas encore ouvrir les dossiers d'Expo Hub. Téléchargez le fichier, double-cliquez dessus et confirmez (une seule fois par PC). Le VPN est aussi nécessaire.", cartelle_no_scarica: "Télécharger le fichier",
     nota_info: "Le marketing attend votre réponse", nota_misure: "Dimensions manquantes", nota_modifiche: "Modifications demandées", ev_stato_mat: "{mat} : {stato}",
     stato_mat_tip: "Statut du support : modifiez-le si besoin, le marketing le voit tout de suite",
+    stato_nuova: "Nouvelle",
     lingua: "Langue", annulla: "Annuler" },
 
   de: { _nome: "Deutsch",
@@ -272,6 +275,7 @@ const LINGUE = {
     lavorazione: "Grafikarbeit", lav_nessuno: "Keine Materialien", lav_pronti: "Fertig {n}/{tot}", cartelle_no_titolo: "Der Ordner hat sich nicht geöffnet?", cartelle_no_testo: "Windows auf diesem PC kann Expo-Hub-Ordner noch nicht öffnen. Datei herunterladen, doppelklicken und bestätigen (einmal pro PC). Außerdem wird das VPN benötigt.", cartelle_no_scarica: "Datei herunterladen",
     nota_info: "Das Marketing wartet auf Ihre Antwort", nota_misure: "Maße fehlen", nota_modifiche: "Änderungen angefragt", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Status des Materials: bei Bedarf ändern, das Marketing sieht es sofort",
+    stato_nuova: "Neu",
     lingua: "Sprache", annulla: "Abbrechen" },
 
   es: { _nome: "Español",
@@ -340,6 +344,7 @@ const LINGUE = {
     lavorazione: "Trabajo gráfico", lav_nessuno: "Ningún material", lav_pronti: "Listos {n}/{tot}", cartelle_no_titolo: "¿No se ha abierto la carpeta?", cartelle_no_testo: "En este PC, Windows aún no sabe abrir las carpetas de Expo Hub. Descarga el archivo, ábrelo con doble clic y confirma (una sola vez por PC). También necesitas la VPN.", cartelle_no_scarica: "Descargar el archivo",
     nota_info: "Marketing espera tu respuesta", nota_misure: "Faltan medidas", nota_modifiche: "Cambios pedidos", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Estado del material: cámbialo cuando haga falta, marketing lo ve al momento",
+    stato_nuova: "Nueva",
     lingua: "Idioma", annulla: "Cancelar" },
 
   pl: { _nome: "Polski",
@@ -408,6 +413,7 @@ const LINGUE = {
     lavorazione: "Prace graficzne", lav_nessuno: "Brak materiałów", lav_pronti: "Gotowe {n}/{tot}", cartelle_no_titolo: "Folder się nie otworzył?", cartelle_no_testo: "Windows na tym komputerze nie umie jeszcze otwierać folderów Expo Hub. Pobierz plik, kliknij go dwukrotnie i potwierdź (raz na komputer). Potrzebne jest też VPN.", cartelle_no_scarica: "Pobierz plik",
     nota_info: "Marketing czeka na Twoją odpowiedź", nota_misure: "Brak wymiarów", nota_modifiche: "Poproszono o zmiany", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Status materiału: zmień go w razie potrzeby, marketing od razu to widzi",
+    stato_nuova: "Nowa",
     lingua: "Język", annulla: "Anuluj" },
 };
 const ORDINE_LINGUE = ["it", "en", "fr", "de", "es", "pl"];
