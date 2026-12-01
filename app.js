@@ -629,7 +629,7 @@ function disegnaCampanella() {
       ${nuove ? `<button class="pul medio" id="b-tutte-lette">${ic("ok")}<span>${esc(t("camp_lette"))}</span></button>` : ""}</div>
     <div class="eh-pop-corpo">${voci.length ? voci.map((v) => {
       const mk = v.e.chi === "marketing" || v.e.chi === "Marketing";
-      return `<button class="eh-notifica${v.nuova ? " nuova" : ""}" data-notifica="${esc(v.r.id)}"><span class="punto"></span><span class="t">
+      return `<button class="eh-notifica${v.nuova ? " nuova" : ""}" data-notifica="${esc(v.r.id)}" data-ev="${esc(v.e.id)}"><span class="punto"></span><span class="t">
         <span class="f">${esc([v.r.fiera, v.r.edizione].filter(Boolean).join(" "))} · <span class="q">${esc(quando(v.e.quando))}</span></span>
         <span class="c"><b>${esc(mk ? t("marketing") : v.e.chi)}</b> · ${esc(String(v.cosa || "").split("\n")[0])}</span></span></button>`; }).join("")
       : `<div class="vuoto-riga">${esc(t("camp_vuota"))}</div>`}</div>`);
@@ -640,10 +640,34 @@ function tutteLette() {
   Object.entries(ST.dettagli || {}).forEach(([id, d]) => { const u = ultimoEvento(d.eventi); if (u > (v[id] || "")) v[id] = u; });
   salvaVisti(v); disegnaBarra(); disegnaCampanella(); if (ST.pagina === "elenco") disegnaElenco();
 }
-async function apriDallaCampanella(id) {
+async function apriDallaCampanella(id, ev) {
   chiudiCampanella();
-  if (ST.pagina === "richiesta") { if (ST.richiesta && ST.richiesta.id === id) return; await tornaElenco(); if (ST.pagina === "richiesta") return; }
-  apriRichiesta(id);
+  const e = (((ST.dettagli || {})[id] || {}).eventi || []).find((x) => x.id === ev);
+  if (!(ST.pagina === "richiesta" && ST.richiesta && ST.richiesta.id === id)) {
+    if (ST.pagina === "richiesta") { await tornaElenco(); if (ST.pagina === "richiesta") return; }
+    await apriRichiesta(id);
+  }
+  // (utente 2026-12-01) poi al PUNTO della notifica: il commento, i documenti, il materiale, il campo cambiato
+  if (e) setTimeout(() => vaiAllEvento(e), 450);
+}
+function vaiAllEvento(e) {
+  const p = $("#p-richiesta"), mat = e.materiale ? $(`.eh-mat[data-mat="${CSS.escape(String(e.materiale))}"]`, p) : null;
+  let el = null;
+  if (e.tipo === "commento") el = $(`.eh-evento[data-ev="${CSS.escape(e.id)}"]`, p);
+  else if (e.tipo === "file") el = e.categoria === "materiale" ? mat : $("#cartelle", p) || $("#documenti", p);
+  else if (e.tipo === "versione" || e.tipo === "revisione") el = e.materiale ? $(`[data-versioni="${CSS.escape(String(e.materiale))}"]`, p) : null;
+  else if (["stato_materiale", "lavorazione", "pronto", "riaperto", "info", "risposta_info"].includes(e.tipo)) el = mat;
+  else if (e.tipo === "aggiornata") {
+    let det = []; try { det = JSON.parse(e.dettaglio || "[]"); } catch (err) { det = []; }
+    const k = (det[0] || {}).k || "";
+    el = k.startsWith("mat") ? $("#sez-materiali", p) : k === "stand.pannelli" ? $("#pannelli", p) : k === "grafiche.lingue" ? $("#lingue-g", p)
+      : k ? $(`[data-f="${CSS.escape(k)}"]`, p) : null;
+  } else el = $("#pannello-stato", p);
+  el = el || $(`.eh-evento[data-ev="${CSS.escape(e.id)}"]`, p) || $("#pannello-stato", p);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  const box = el.closest(".eh-campo, .eh-mat, .eh-evento, .scheda") || el;
+  box.classList.remove("eh-lampeggia"); void box.offsetWidth; box.classList.add("eh-lampeggia");
 }
 
 /* ---------------------------------------------------------------------------------------- versioni consegnate */
@@ -1351,7 +1375,7 @@ function aggiornaLato() {
     // creata dal marketing per un commerciale (utente 2026-11-30): nel testo il nome del responsabile
     const cosa = cosaEvento(e, d.materiali);
     // "tradotto": il testo arriva nella lingua di chi legge (motore, testoPer_); l'originale lo vede chi l'ha scritto
-    return `<div class="eh-evento ${e.tipo}${marketing ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}"><span class="avatar piccolo">${esc(marketing ? "M" : iniziali(e.chi))}</span>
+    return `<div class="eh-evento ${e.tipo}${marketing ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}" data-ev="${esc(e.id)}"><span class="avatar piccolo">${esc(marketing ? "M" : iniziali(e.chi))}</span>
       <div><div class="chi"><b>${esc(marketing ? t("marketing") : e.chi)}</b>${esc(data(e.quando, true))}${e.tradotto ? `<span class="eh-tradotto">· ${esc(t("tradotto"))}</span>` : ""}</div><div class="cosa">${esc(cosa)}</div></div></div>`;
   }).join("");
   const bozzaCommento = $("#commento") ? $("#commento").value : "";
@@ -1673,7 +1697,7 @@ function lega() {
     // la campanella (2026-12-01)
     if (el.closest("#b-campanella")) { nascondiSuggerimento(); _campanella = !_campanella; disegnaBarra(); disegnaCampanella(); return; }
     if (el.closest("#b-tutte-lette")) { tutteLette(); return; }
-    const nt = el.closest("[data-notifica]"); if (nt) { apriDallaCampanella(nt.dataset.notifica); return; }
+    const nt = el.closest("[data-notifica]"); if (nt) { apriDallaCampanella(nt.dataset.notifica, nt.dataset.ev); return; }
     if (_campanella && !el.closest("#campanella")) chiudiCampanella();
     const chk = el.closest("#p-richiesta [data-check]"); if (chk) { nascondiSuggerimento(); vaiAllaVoce(chk.dataset.check); return; }
     if (el.closest("#b-nuova") || el.closest("[data-nuova]")) { apriRichiesta(null); return; }
