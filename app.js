@@ -1207,13 +1207,14 @@ function aggiornaLato() {
   const eventi = ST.eventi.filter(inCronologia).slice().reverse().map((e) => {
     const marketing = e.chi === "marketing" || e.chi === "Marketing";
     // creata dal marketing per un commerciale (utente 2026-11-30): nel testo il nome del responsabile
-    const cosa = e.tipo === "creata" ? (marketing ? t("ev_creata_mkt", { nome: e.testo || "" }) : t("ev_creata")) : e.tipo === "aggiornata" ? t("ev_aggiornata", { cosa: String(e.testo || "").split(", ").map((k) => t("k_" + k)).join(", ") })
+    const cosa = e.tipo === "creata" ? (marketing ? (e.testo ? t("ev_creata_mkt", { nome: e.testo }) : t("ev_creata_mkt0")) : t("ev_creata")) : e.tipo === "aggiornata" ? t("ev_aggiornata", { cosa: String(e.testo || "").split(", ").map((k) => t("k_" + k)).join(", ") })
       : e.tipo === "file" ? t("ev_file", { nome: e.file_nome }) : e.tipo === "stato" ? t("ev_stato", { stato: t("stato_" + e.testo) })
       : e.tipo === "versione" ? t("ev_versione", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "revisione" ? t(e.esito === "approvata" ? "ev_rev_ok" : "ev_rev_mod", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "partecipa" ? t("ev_partecipa") : e.tipo === "uscita" ? t("ev_uscita")
       : e.tipo === "approvazione" ? t(e.esito === "approvata" && e.materiale === "attesa" ? "ev_appr_attesa" : "ev_appr_" + (e.esito || "approvata")) + (e.testo ? `\n${t("motivo", { testo: e.testo })}` : "")
       // (2026-11-30) iscrizione e materiali
+      : e.tipo === "responsabile" ? t("ev_responsabile", { nome: e.testo || "" })    // (2026-12-01) assegnata dal marketing
       : e.tipo === "iscrizione" ? t("ev_iscrizione_" + (e.esito || "iscritta"))
       : e.tipo === "info" ? t("ev_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "risposta_info" ? t("ev_risposta_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")

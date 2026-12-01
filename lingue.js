@@ -69,6 +69,7 @@ const LINGUE = {
     nota_info: "Il marketing aspetta la tua risposta", nota_misure: "Mancano le misure", nota_modifiche: "Modifiche chieste", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Lo stato del materiale: cambialo quando serve, il marketing lo vede subito",
     stato_nuova: "Nuova",
+    ev_creata_mkt0: "Fiera creata dal marketing", ev_responsabile: "Responsabile della fiera: {nome}",
     lingua: "Lingua", annulla: "Annulla" },
 
   en: { _nome: "English",
@@ -138,6 +139,7 @@ const LINGUE = {
     nota_info: "Marketing is waiting for your answer", nota_misure: "Sizes missing", nota_modifiche: "Changes requested", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Material status: change it when needed, marketing sees it right away",
     stato_nuova: "New",
+    ev_creata_mkt0: "Fair created by marketing", ev_responsabile: "Person in charge of the fair: {nome}",
     lingua: "Language", annulla: "Cancel" },
 
   fr: { _nome: "Français",
@@ -207,6 +209,7 @@ const LINGUE = {
     nota_info: "Le marketing attend votre réponse", nota_misure: "Dimensions manquantes", nota_modifiche: "Modifications demandées", ev_stato_mat: "{mat} : {stato}",
     stato_mat_tip: "Statut du support : modifiez-le si besoin, le marketing le voit tout de suite",
     stato_nuova: "Nouvelle",
+    ev_creata_mkt0: "Salon créé par le marketing", ev_responsabile: "Responsable du salon : {nome}",
     lingua: "Langue", annulla: "Annuler" },
 
   de: { _nome: "Deutsch",
@@ -276,6 +279,7 @@ const LINGUE = {
     nota_info: "Das Marketing wartet auf Ihre Antwort", nota_misure: "Maße fehlen", nota_modifiche: "Änderungen angefragt", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Status des Materials: bei Bedarf ändern, das Marketing sieht es sofort",
     stato_nuova: "Neu",
+    ev_creata_mkt0: "Messe vom Marketing angelegt", ev_responsabile: "Verantwortlich für die Messe: {nome}",
     lingua: "Sprache", annulla: "Abbrechen" },
 
   es: { _nome: "Español",
@@ -345,6 +349,7 @@ const LINGUE = {
     nota_info: "Marketing espera tu respuesta", nota_misure: "Faltan medidas", nota_modifiche: "Cambios pedidos", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Estado del material: cámbialo cuando haga falta, marketing lo ve al momento",
     stato_nuova: "Nueva",
+    ev_creata_mkt0: "Feria creada por marketing", ev_responsabile: "Responsable de la feria: {nome}",
     lingua: "Idioma", annulla: "Cancelar" },
 
   pl: { _nome: "Polski",
@@ -414,6 +419,7 @@ const LINGUE = {
     nota_info: "Marketing czeka na Twoją odpowiedź", nota_misure: "Brak wymiarów", nota_modifiche: "Poproszono o zmiany", ev_stato_mat: "{mat}: {stato}",
     stato_mat_tip: "Status materiału: zmień go w razie potrzeby, marketing od razu to widzi",
     stato_nuova: "Nowa",
+    ev_creata_mkt0: "Targi utworzone przez marketing", ev_responsabile: "Osoba odpowiedzialna za targi: {nome}",
     lingua: "Język", annulla: "Anuluj" },
 };
 const ORDINE_LINGUE = ["it", "en", "fr", "de", "es", "pl"];
