@@ -496,3 +496,7 @@ html.scuro .eh-tipo, html.scuro .eh-quando, html.scuro .eh-unita button, html.sc
 html.scuro .eh-tipo:hover, html.scuro .eh-quando:hover, html.scuro .eh-quando.scelto { background: #24446F; }
 html.scuro .eh-unita button.scelta { background: var(--c-accento); color: #FFFFFF; }
 html.scuro .eh-dato.manca { background: var(--c-fondo_warn); }
+
+/* (utente 2026-12-01) la barra della checklist: BIANCA, col verde che avanza fino a riempirla */
+.eh-check-barra, html.scuro .eh-check-barra { background: #FFFFFF !important; box-shadow: inset 0 0 0 1px #0C1D381F; }
+.eh-check-barra span { background: var(--c-ok) !important; }
