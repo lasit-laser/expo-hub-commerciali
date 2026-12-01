@@ -301,7 +301,13 @@ span.eh-cartella { cursor: default; }
 .eh-crm-vuote { padding: 0 6px; }
 
 /* (2026-11-30) le cartelle della fiera sul server: un clic le apre in Esplora file */
-.eh-cartelle { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; margin-bottom: 14px; }
+/* (utente 2026-12-01) la griglia delle cartelle è SEMPRE la stessa nel pannello e nella pagina: 3 colonne, con
+   "Grafiche stand" da sola sopra (tutta la riga) e le altre sei sotto, 3 + 3. Solo l'ordine sullo schermo: l'ordine
+   di CARTELLE (gli indici dei file in arrivo) non cambia. */
+.eh-cartelle { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.eh-cartella[data-cartella-i="5"] { grid-column: 1 / -1; order: -1; }
+/* sul telefono una colonna sola (sempre con Grafiche stand in cima) */
+@media (max-width: 640px) { .eh-cartelle { grid-template-columns: 1fr; } }
 .eh-cartella { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 12px; text-decoration: none;
   border: 1px solid var(--c-bordo); color: inherit; font-size: 13px; cursor: pointer; }
 .eh-cartella:hover { border-color: var(--c-accento); background: var(--c-fondo_acc); }
