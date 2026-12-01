@@ -1,7 +1,17 @@
 // Expo Hub (LASIT): apre in Esplora file una cartella di una fiera sul server, dal clic nella pagina dei commerciali.
 // Apre SOLO cartelle sotto \\srv-data\_LMARKETING\FIERE; non scrive, non scarica, non avvia altro.
+// Lo avvia il collegamento expohub:// (file apri-cartelle-expohub.reg): expohub://apri/?p=<percorso>&l=<lingua>.
+// Questo file sta sul server in \\srv-data\_LMARKETING\FIERE\_Expo Hub (cartella nascosta); copia nel repository.
+var MSG = {
+  it: "Expo Hub: la cartella non si raggiunge.\n\n{p}\n\nSei fuori ufficio? Accendi la VPN e riprova.",
+  en: "Expo Hub: the folder cannot be reached.\n\n{p}\n\nAre you outside the office? Turn on the VPN and try again.",
+  fr: "Expo Hub : le dossier est inaccessible.\n\n{p}\n\nVous êtes hors du bureau ? Activez le VPN et réessayez.",
+  de: "Expo Hub: Der Ordner ist nicht erreichbar.\n\n{p}\n\nSind Sie außerhalb des Büros? Schalten Sie das VPN ein und versuchen Sie es erneut.",
+  es: "Expo Hub: no se puede acceder a la carpeta.\n\n{p}\n\n¿Estás fuera de la oficina? Activa la VPN y vuelve a intentarlo.",
+  pl: "Expo Hub: folder jest niedostępny.\n\n{p}\n\nJesteś poza biurem? Włącz VPN i spróbuj ponownie."
+};
 var arg = WScript.Arguments.length ? String(WScript.Arguments(0)) : "";
-var m = /[?&]p=([^&]*)/.exec(arg);
+var m = /[?&]p=([^&]*)/.exec(arg), ml = /[?&]l=([a-z]{2})/.exec(arg);
 if (m) {
   var p = decodeURIComponent(m[1].replace(/\+/g, " "));
   var base = "\\\\srv-data\\_LMARKETING\\FIERE\\";
@@ -9,6 +19,6 @@ if (m) {
   if (valida) {
     var fso = new ActiveXObject("Scripting.FileSystemObject");
     if (fso.FolderExists(p)) new ActiveXObject("Shell.Application").Open(p);
-    else WScript.Echo("Expo Hub: la cartella non si raggiunge.\n\n" + p + "\n\nSei collegato alla rete LASIT (o alla VPN)?");
+    else WScript.Echo((MSG[ml ? ml[1] : "it"] || MSG.en).replace("{p}", p));
   }
 }

@@ -872,7 +872,7 @@ function crmScegli(b) {
 const CARTELLE = ["Proposte allestitori", "Contratto allestitore", "Contratto fiera", "Pass allestitore", "Layout stand e padiglione",
   "Grafiche stand", "Documenti generali"];
 function linkCartella(percorso) {
-  return "expohub://apri/?p=" + encodeURIComponent(percorso);
+  return "expohub://apri/?p=" + encodeURIComponent(percorso) + "&l=" + LINGUA;    // la lingua: per il messaggio "accendi la VPN"
 }
 // (2026-11-30) le cartelle sono anche il posto dove TRASCINARE i documenti: il file va in quella cartella sul server
 // (servizio dei file sul server LASIT, raggiunto via VPN: EXPO.servizio_file) e intanto si legge per compilare i campi
