@@ -440,7 +440,11 @@ function faseMatHTML(id) {
     const mk = e.chi === "marketing" || e.chi === "Marketing";
     return `<div class="eh-info ${mk ? "domanda" : "risposta"}"><b>${esc(mk ? t("info_marketing") : e.chi)}</b> · <span class="c-tenue">${esc(data(e.quando, true))}</span><div>${esc(e.testo)}</div></div>`;
   }).join("");
-  return `<div class="eh-fase">${pillolaStato(stato)}${nota}${tocca}</div>
+  // (utente 2026-12-01) lo stato si cambia anche da qui, come dalla tendina del pannello: lo vedono tutti e due
+  const rq = ST.richiesta, cambia = rq.materiali_aperti && !rq.bloccata;
+  const st = cambia ? `<button class="pul medio eh-isc-pul eh-stato-mat" data-campo="smat-${esc(id)}" data-stato-mat="${esc(id)}" data-v="${esc(stato)}" data-tip="${esc(t("stato_mat_tip"))}">`
+    + `<span class="eh-punto l-${LIVELLO_STATO[stato] || "mu"}"></span><span>${esc(t("stato_" + stato))}</span>${ic("giu")}</button>` : pillolaStato(stato);
+  return `<div class="eh-fase">${st}${nota}${tocca}</div>
     ${f.nota === "misure" ? `<div class="eh-info domanda"><div>${esc(t("mat_misure_testo"))}</div></div>` : ""}${filo ? `<div class="eh-filo">${filo}</div>` : ""}`;
 }
 async function rispondiInfo(materiale) {
@@ -460,6 +464,28 @@ async function rispondiInfo(materiale) {
     } else _rileggi = true;
     aggiornaElenco();
   } catch (e) { avvisaErrore(e); }
+}
+// (utente 2026-12-01) lo stato di un materiale scelto dal commerciale: subito sullo schermo, poi la rilettura dal motore
+const STATI_MAT = ["inviata", "in_lavorazione", "in_revisione", "approvata", "consegnata"];
+async function cambiaStatoMat(materiale, stato) {
+  const rq = ST.richiesta;
+  if (!rq || !rq.id) return;
+  const prima = (rq.fasi || {})[materiale] || {};
+  const nota = prima.nota === "info" || prima.nota === "misure" ? prima.nota : "";
+  const tocca = stato === "consegnata" ? "" : nota || stato === "in_revisione" ? "commerciale" : "marketing";
+  rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, { stato, fase: stato, nota, tocca }) });
+  const ev = { id: "locale-" + Date.now(), tipo: "stato_materiale", materiale, esito: stato, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() };
+  ST.eventi = ST.eventi.concat([ev]);
+  aggiornaFile();
+  try {
+    await chiama("stato_materiale", { id: rq.id, materiale, stato, op: nuovoOp() });
+    const j = await chiama("leggi", { id: rq.id });
+    if (ST.richiesta === rq) { aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile(); }
+    aggiornaElenco();
+  } catch (e) {
+    if (ST.richiesta === rq) { rq.fasi = Object.assign({}, rq.fasi, { [materiale]: prima }); ST.eventi = ST.eventi.filter((x) => x !== ev); aggiornaFile(); }
+    avvisaErrore(e);
+  }
 }
 // lo stato della fiera e dei materiali dopo una rilettura (senza ridisegnare il modulo)
 function aggiornaStatoDa(r) {
@@ -1577,6 +1603,12 @@ function lega() {
     const togli = el.closest("[data-togli]");
     if (togli) { const m = togli.closest(".eh-mat-gruppo"); if (m) m.remove(); aggiornaLato(); return; }
     // (2026-11-30) lista d'attesa, risposte al marketing, pannelli dello stand
+    const sm = el.closest("#p-richiesta [data-stato-mat]");
+    if (sm) {
+      apriTendina(sm, { scelte: STATI_MAT.map((v) => [v, t("stato_" + v), v === sm.dataset.v]) },
+        (v) => { if (v !== sm.dataset.v) cambiaStatoMat(sm.dataset.statoMat, v); });
+      return;
+    }
     const isc = el.closest("#p-richiesta [data-isc-tendina]");
     if (isc) {
       apriTendina(isc, { scelte: [["iscritta", t("pill_iscritta")], ["attesa", t("pill_attesa")], ["non_ammessi", t("pill_non_ammessi")]].map(([v, et]) => [v, et, v === isc.dataset.v]) },

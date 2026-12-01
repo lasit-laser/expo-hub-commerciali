@@ -249,7 +249,13 @@ i[data-ic].svg svg { display: block; width: 1em; height: 1em; }
 .eh-isc-pul > i { font-size: 10px; display: flex; }
 
 /* (2026-11-30) i materiali: fase, a chi tocca, domande del marketing e risposte; i pannelli dello stand */
-.eh-fase { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.eh-fase { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 10px; }
+/* (2026-12-01) la tendina dello stato del materiale: pallino del colore dello stato, nome, freccia in fondo */
+.eh-stato-mat { justify-content: flex-start; gap: 8px; }
+.eh-stato-mat > i { margin-left: auto; }
+.eh-punto { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c-tenue); }
+.eh-punto.l-acc { background: var(--c-accento); } .eh-punto.l-warn { background: var(--c-warn); }
+.eh-punto.l-ok { background: var(--c-ok); } .eh-punto.l-ko { background: var(--c-ko); }
 .eh-filo { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
 .eh-info { padding: 8px 12px; border-radius: 10px; font-size: 12px; line-height: 17px; margin: 0 0 10px; }
 .eh-filo .eh-info { margin: 0; }
