@@ -437,20 +437,31 @@ const conLavoro = (id) => ST.eventi.some((e) => e.materiale === id && (e.tipo ==
 // cambiano dalla procedura a passi ("Modifica"); stanno in campi nascosti data-m, così leggiModulo resta uguale.
 // Le misure si chiedono solo per i materiali stampati sulle pareti (MISURE_TIPI).
 const MISURE_TIPI = ["stand", "rollup", "totem", "banco"];
+// (utente 2026-12-01) le SUPERFICI dello stand (stand.pannelli) in un solo posto: la grafica dello stand. Nel modulo stanno
+// in un campo nascosto (JSON); la procedura le scrive, la lettura dei documenti le compila.
+// (in memoria: le schede dei materiali si disegnano prima che il campo nascosto sia nella pagina)
+let _superfici = [];
+function leggiSuperfici() { return (_superfici || []).filter((x) => x && (x.nome || x.larghezza || x.altezza)).map((x) => Object.assign({}, x)); }
+function scriviSuperfici(lista) { _superfici = (lista || []).map((x) => Object.assign({}, x)); const el = $("#pannelli-dati"); if (el) el.value = JSON.stringify(_superfici); }
+const misuraSup = (p) => `${p.larghezza || "?"} × ${p.altezza || "?"} ${p.unita || "cm"}${+p.quantita > 1 ? ` (×${p.quantita})` : ""}`;
 const latoMat = (m) => (m.larghezza && m.altezza ? `${m.larghezza} × ${m.altezza} ${m.unita || "cm"}` : "");
 const dataLunga = (iso) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) : "");
 function materialeHTML(m) {
   const id = m.id || "m" + Math.random().toString(36).slice(2, 9), tipo = TIPI.includes(m.tipo) ? m.tipo : "stand";
   const nascosti = ["scadenza", "larghezza", "altezza", "unita", "descrizione", "specifiche"]
-    .map((k) => `<input type="hidden" data-m="${k}" value="${esc(m[k] || (k === "unita" ? "cm" : ""))}">`).join("") + `<input type="hidden" data-m="tipo" value="${esc(tipo)}">`;
-  const misure = MISURE_TIPI.includes(tipo) ? (latoMat(m) ? `<span class="eh-dato">${ic("righello")}${esc(latoMat(m))}</span>`
-    : `<span class="eh-dato tenue">${ic("righello")}${esc(t("pr_misure_mkt"))}</span>`) : "";
+    .map((k) => `<input type="hidden" data-m="${k}" value="${esc(m[k] || (k === "unita" ? "cm" : ""))}">`).join("") + `<input type="hidden" data-m="tipo" value="${esc(tipo)}">`
+    + `<input type="hidden" data-m="origine" value="${m.origine === "ia" ? "ia" : ""}">`;
+  const sup = tipo === "stand" ? leggiSuperfici() : [];
+  const misure = tipo === "stand" && sup.length ? sup.map((p) => `<span class="eh-dato${p.fonte === "documento" ? " ia" : ""}"${p.fonte === "documento" ? ` data-tip="${esc(t("letto_da", { file: p.file || "" }))}"` : ""}>${ic("righello")}${esc((p.nome ? p.nome + " · " : "") + misuraSup(p))}</span>`).join("")
+    : MISURE_TIPI.includes(tipo) ? (latoMat(m) ? `<span class="eh-dato">${ic("righello")}${esc(latoMat(m))}</span>`
+    : `<span class="eh-dato tenue">${ic("righello")}${esc(t("pr_misure_ignote"))}</span>`) : "";
+  const ia = m.origine === "ia" ? `<span class="eh-ia" data-tip="${esc(t("pr_ia_tip"))}">${ic("letto")}IA</span>` : "";
   const quando = m.scadenza ? `<span class="eh-dato">${ic("scadenza")}${esc(t("pr_entro", { data: dataLunga(m.scadenza) }))}</span>`
     : `<span class="eh-dato manca">${ic("scadenza")}${esc(t("pr_manca_data"))}</span>`;
   const modifica = !ST.richiesta.bloccata && ST.richiesta.materiali_aperti !== false;
   return `<div class="eh-mat-gruppo"><div class="eh-mat eh-mat-breve" data-mat="${esc(id)}">${nascosti}
     <div class="eh-mat-testa"><span class="tessera l-acc">${ic("t_" + tipo)}</span>
-      <div class="eh-mat-tit"><b>${esc(t("tipo_" + tipo))}</b><span class="${m.descrizione ? "" : "manca"}">${esc(m.descrizione || t("pr_manca_descr"))}</span></div>
+      <div class="eh-mat-tit"><b>${esc(t("tipo_" + tipo))}${ia}</b><span class="${m.descrizione || m.origine === "ia" ? "" : "manca"}">${esc(m.descrizione || (m.origine === "ia" ? t("pr_desc_ia") : t("pr_manca_descr")))}</span></div>
       ${modifica ? `<button class="pul medio" data-modifica-mat="${esc(id)}">${ic("matita")}<span>${esc(t("pr_modifica"))}</span></button>` : ""}
       ${modifica && !conLavoro(id) ? `<button class="pul medio eh-solo-icona" data-togli="${esc(id)}" data-tip="${esc(t("pr_togli_tip"))}">${ic("cestino")}</button>` : ""}</div>
     <div class="eh-mat-corpo">
@@ -472,6 +483,9 @@ function procedura(m0) {
   const f = (ST.richiesta && ST.richiesta.dati && ST.richiesta.dati.fiera) || leggiModulo().fiera || {}, inizio = f.inizio;
   const m = Object.assign({ tipo: "", descrizione: "", larghezza: "", altezza: "", unita: "cm", scadenza: "", specifiche: "" }, m0 || {});
   let passo = m0 ? 2 : 1, nonSo = m0 ? !(m.larghezza || m.altezza) : false;
+  // le superfici dello stand (solo per la grafica dello stand): una copia, scritta nel modulo solo con "Salva/Aggiungi"
+  let sup = leggiSuperfici().map((x) => Object.assign({}, x)), supIgnote = m0 && m0.tipo === "stand" ? !sup.length : false;
+  if (!sup.length) sup = [{ nome: "", larghezza: "", altezza: "", unita: "cm", quantita: "1" }];
   const prima = (gg) => { if (!inizio) return ""; const d = new Date(inizio + "T12:00:00"); d.setDate(d.getDate() - gg); return isoDi(d); };
   const d = $("#dialogo");
   nascondiSuggerimento();
@@ -484,11 +498,22 @@ function procedura(m0) {
       if (passo === 2) corpo = `<div class="eh-tipo-scelto"><span class="tessera l-acc">${ic("t_" + m.tipo)}</span><b>${esc(t("tipo_" + m.tipo))}</b><button class="eh-link" data-p-vai="1">${esc(t("pr_cambia"))}</button></div>
         <h4>${esc(t("pr_descr"))}</h4><p class="eh-aiuto">${esc(t("pr_descr_aiuto"))}</p>
         <span class="campo eh-area grande"><textarea id="pr-descr" maxlength="600" placeholder="${esc(t("tes_" + m.tipo))}">${esc(m.descrizione)}</textarea></span>
-        ${MISURE_TIPI.includes(m.tipo) ? `<h4 class="due">${esc(t("pr_misure"))}</h4>
+        ${m.tipo === "stand" ? `<h4 class="due">${esc(t("pr_superfici"))}</h4><p class="eh-aiuto">${esc(t("pr_superfici_aiuto"))}</p>
+        <div class="eh-superfici${supIgnote ? " spente" : ""}">${sup.map((x, i) => `<div class="eh-sup" data-sup="${i}">
+          <span class="campo nome"><input data-s="nome" maxlength="80" placeholder="${esc(t("pr_sup_nome"))}" value="${esc(x.nome || "")}"></span>
+          <span class="campo"><input data-s="larghezza" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_larghezza"))}" value="${esc(x.larghezza || "")}"></span><span class="per">×</span>
+          <span class="campo"><input data-s="altezza" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_altezza"))}" value="${esc(x.altezza || "")}"></span>
+          <span class="campo unita"><select data-s="unita">${["cm", "mm", "m"].map((u) => `<option${u === (x.unita || "cm") ? " selected" : ""}>${u}</option>`).join("")}</select></span>
+          <span class="campo quante"><input data-s="quantita" inputmode="numeric" maxlength="4" title="${esc(t("pr_sup_quante"))}" value="${esc(x.quantita || "1")}"></span>
+          ${x.fonte === "documento" ? `<span class="eh-ia" data-tip="${esc(t("letto_da", { file: x.file || "" }))}">${ic("letto")}IA</span>` : ""}
+          <button class="pul medio eh-solo-icona" data-sup-togli="${i}" title="${esc(t("pr_sup_togli"))}">${ic("cestino")}</button></div>`).join("")}
+          <button class="pul medio" data-sup-aggiungi>${ic("aggiungi")}<span>${esc(t("pr_sup_aggiungi"))}</span></button></div>
+        <label class="eh-spunta"><input type="checkbox" id="pr-supnonso" ${supIgnote ? "checked" : ""}><span>${esc(t("pr_sconosciute"))}</span></label>`
+        : MISURE_TIPI.includes(m.tipo) ? `<h4 class="due">${esc(t("pr_misure"))}</h4>
         <div class="eh-misure${nonSo ? " spente" : ""}"><span class="campo"><input id="pr-l" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_larghezza"))}" value="${esc(m.larghezza)}"></span><span class="per">×</span>
           <span class="campo"><input id="pr-a" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_altezza"))}" value="${esc(m.altezza)}"></span>
           <span class="eh-unita">${["cm", "mm", "m"].map((u) => `<button class="${u === m.unita ? "scelta" : ""}" data-p-unita="${u}">${u}</button>`).join("")}</span></div>
-        <label class="eh-spunta"><input type="checkbox" id="pr-nonso" ${nonSo ? "checked" : ""}><span>${esc(t("pr_non_so"))}</span></label>` : ""}`;
+        <label class="eh-spunta"><input type="checkbox" id="pr-nonso" ${nonSo ? "checked" : ""}><span>${esc(t("pr_sconosciute"))}</span></label>` : ""}`;
       if (passo === 3) {
         const scelte = inizio ? [[21, "pr_sett3"], [14, "pr_sett2"], [7, "pr_sett1"]].map(([gg, et]) => { const v = prima(gg);
           return `<button class="eh-quando${m.scadenza === v ? " scelto" : ""}" data-p-data="${v}"><b>${esc(t(et))}</b><span>${esc(dataLunga(v))}</span></button>`; }).join("") : "";
@@ -508,6 +533,9 @@ function procedura(m0) {
       if (v("#pr-descr") !== null) m.descrizione = v("#pr-descr");
       if (v("#pr-l") !== null) { m.larghezza = nonSo ? "" : v("#pr-l"); m.altezza = nonSo ? "" : v("#pr-a"); }
       if (v("#pr-data")) m.scadenza = v("#pr-data");
+      // le superfici scritte (una riga cambiata a mano non è più "dal documento")
+      $$(".eh-sup", d).forEach((r) => { const x = sup[+r.dataset.sup]; if (!x) return;
+        $$("[data-s]", r).forEach((el) => { const nv = el.value.trim(); if (String(x[el.dataset.s] || "") !== nv) { x[el.dataset.s] = nv; x.fonte = ""; } }); });
     };
     const chiudi = (r) => { $("#velo").hidden = true; d.className = ""; d.onclick = null; d.onchange = null; document.removeEventListener("keydown", tasti, true); fine(r); };
     const tasti = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); chiudi(null); } };
@@ -519,11 +547,19 @@ function procedura(m0) {
       const un = el.closest("[data-p-unita]"); if (un) { leggi(); m.unita = un.dataset.pUnita; disegna(); return; }
       const dt = el.closest("[data-p-data]"); if (dt) { m.scadenza = dt.dataset.pData; disegna(); return; }
       if (el.closest("[data-p-chiudi]")) { chiudi(null); return; }
-      if (el.closest("[data-p-fine]")) { leggi(); chiudi(m); }
+      if (el.closest("[data-sup-aggiungi]")) { leggi(); sup.push({ nome: "", larghezza: "", altezza: "", unita: "cm", quantita: "1" }); disegna(); const r = $$(".eh-sup", d).pop(); if (r) $("[data-s=nome]", r).focus(); return; }
+      const st = el.closest("[data-sup-togli]"); if (st) { leggi(); sup.splice(+st.dataset.supTogli, 1); if (!sup.length) sup.push({ nome: "", larghezza: "", altezza: "", unita: "cm", quantita: "1" }); disegna(); return; }
+      if (el.closest("[data-p-fine]")) {
+        leggi();
+        // la grafica dello stand: le superfici vanno nel modulo (stand.pannelli); "Sconosciute" = nessuna
+        if (m.tipo === "stand") { scriviSuperfici(supIgnote ? [] : sup.filter((x) => x.nome || x.larghezza || x.altezza).map((x) => Object.assign({ id: x.id || "p" + Math.random().toString(36).slice(2, 9) }, x))); m.larghezza = ""; m.altezza = ""; }
+        chiudi(m);
+      }
     };
     d.onchange = (e) => {
       if (e.target.id === "pr-nonso") { leggi(); nonSo = e.target.checked; if (nonSo) { m.larghezza = ""; m.altezza = ""; } disegna(); }
       if (e.target.id === "pr-data") { m.scadenza = e.target.value; disegna(); }
+      if (e.target.id === "pr-supnonso") { leggi(); supIgnote = e.target.checked; disegna(); }
     };
     disegna();
     _mostraDialogo(d);
@@ -733,7 +769,7 @@ function vaiAllEvento(e) {
   else if (e.tipo === "aggiornata") {
     let det = []; try { det = JSON.parse(e.dettaglio || "[]"); } catch (err) { det = []; }
     const k = (det[0] || {}).k || "";
-    el = k.startsWith("mat") ? $("#sez-materiali", p) : k === "stand.pannelli" ? $("#pannelli", p) : k === "grafiche.lingue" ? $("#lingue-g", p)
+    el = k.startsWith("mat") || k === "stand.pannelli" || k === "stand.misure" ? $("#sez-materiali", p) : k === "grafiche.lingue" ? $("#lingue-g", p)
       : k ? $(`[data-f="${CSS.escape(k)}"]`, p) : null;
   } else el = $("#pannello-stato", p);
   el = el || $(`.eh-evento[data-ev="${CSS.escape(e.id)}"]`, p) || $("#pannello-stato", p);
@@ -850,6 +886,7 @@ async function rispondiVersione(materiale, versione, esito) {
 
 function disegnaRichiesta(d) {
   const nuova = !ST.richiesta.id;
+  _superfici = ((d.stand || {}).pannelli || []).map((x) => Object.assign({}, x));        // prima delle schede dei materiali
   const f = d.fiera, a = d.allestitore;
   const lingue = ORDINE_LINGUE.map((l) => `<span class="sigla ${d.grafiche.lingue.includes(l) ? "l-acc scelta" : "spenta"}" data-lingua-g="${l}">${esc(LINGUE[l]._nome)}</span>`).join("");
   setHTML($("#p-richiesta"), `<div class="eh-contenuto">
@@ -882,11 +919,11 @@ function disegnaRichiesta(d) {
               ${campo("allestitore.referente", t("c_referente"), a.referente, { s: "s3" })}
               ${campo("allestitore.email", t("c_email"), a.email, { s: "s3", tipo: "email" })}
               ${campo("allestitore.telefono", t("c_telefono"), a.telefono, { s: "s3", tipo: "tel" })}
-              ${campo("stand.misure", t("c_misure"), d.stand.misure, { s: "s6", area: true })}
             </div>
-            <div class="eh-sotto-titolo eh-pann-titolo">${esc(t("pannelli_titolo"))}</div>
-            <div id="pannelli">${pannelliHTML(d.stand.pannelli)}</div>
-            <div class="eh-azioni"><button class="pul" id="b-pannello">${ic("aggiungi")}<span>${esc(t("pannello_aggiungi"))}</span></button></div>
+            <!-- (utente 2026-12-01) misure e superfici dello stand NON si scrivono più qui: le superfici stanno nella
+                 "Grafica dello stand" (procedura a passi); qui restano nascoste, per salvarle uguali -->
+            <input type="hidden" data-f="stand.misure" value="${esc(d.stand.misure || "")}">
+            <input type="hidden" id="pannelli-dati" value="${esc(JSON.stringify(d.stand.pannelli || []))}">
           </div></section>
 
         <section class="scheda">${testa({ icona: "materiale", titolo: t("sez_materiali") })}
@@ -921,12 +958,8 @@ function leggiModulo() {
     $$("[data-m]", m).forEach((el) => { o[el.dataset.m] = el.dataset.v !== undefined ? el.dataset.v : el.value.trim(); });
     return o;
   });
-  // i pannelli dello stand (2026-11-30); quelli vuoti del tutto non contano
-  d.stand.pannelli = $$(".eh-pannello", p).map((r) => {
-    const o = { id: r.dataset.pann, unita: ($("[data-pu]", r) || {}).dataset ? $("[data-pu]", r).dataset.v : "cm", fonte: r.dataset.fonte || "", file: r.dataset.file || "" };
-    $$("[data-p]", r).forEach((el) => { o[el.dataset.p] = el.value.trim(); });
-    return o;
-  }).filter((x) => x.nome || x.larghezza || x.altezza);
+  // le superfici dello stand (2026-11-30, dal 2026-12-01 scritte nella procedura della grafica dello stand)
+  d.stand.pannelli = leggiSuperfici();
   return d;
 }
 
@@ -1248,15 +1281,26 @@ async function leggiDocumenti(files) {
   const n = compilaLetti(trovati);
   ST.lettura = { stato: errore && !n ? "errore" : n ? "fatta" : "niente", n, nonLetti, limite: !!(errore && errore.codice === "lettura_limite") };
   aggiornaFile();
+  // le superfici e la grafica dello stand lette dai documenti si SALVANO da sole (come aggiunte a mano)
+  if (ST.daSalvareIA && !ST.invio) { ST.daSalvareIA = false; salva(); }
 }
 function compilaLetti(trovati) {
   const p = $("#p-richiesta"), paeseDi = (ST.io && ST.io.commerciale && ST.io.commerciale.paese) || "";
   let n = 0;
   // (2026-11-30) i pannelli dello stand letti dai documenti: solo se non ce n'è ancora nessuno
   const pl = trovati["stand.pannelli"] && trovati["stand.pannelli"].valore;
-  if (Array.isArray(pl) && pl.length && !leggiModulo().stand.pannelli.length && $("#pannelli")) {
-    morph($("#pannelli"), pannelliHTML(pl));
+  ST.daSalvareIA = false;
+  if (Array.isArray(pl) && pl.length && !leggiSuperfici().length && ST.pagina === "richiesta") {
+    scriviSuperfici(pl.map((x) => Object.assign({ fonte: "documento" }, x)));
     n += pl.length;
+    ST.daSalvareIA = !!ST.richiesta.id;
+    // (utente 2026-12-01) la GRAFICA DELLO STAND nasce da sola, già compilata (superfici, file 3 settimane prima della
+    // fiera) e col segno IA, se la fiera può già chiedere materiali e non ce l'ha
+    if (ST.richiesta.id && ST.richiesta.materiali_aperti && !ST.richiesta.bloccata && !leggiModulo().materiali.some((x) => x.tipo === "stand") && $("#materiali")) {
+      const inizio = leggiModulo().fiera.inizio, sc = inizio ? (() => { const d = new Date(inizio + "T12:00:00"); d.setDate(d.getDate() - 21); return isoDi(d); })() : "";
+      if ($("#mat-vuoto")) $("#mat-vuoto").remove();
+      $("#materiali").insertAdjacentHTML("beforeend", materialeHTML({ tipo: "stand", origine: "ia", descrizione: "", scadenza: sc, unita: "cm" }));
+    } else if ($("#materiali")) $$("#materiali .eh-mat").forEach((x) => { const tp = $('[data-m="tipo"]', x); if (tp && tp.value === "stand") { const g = x.closest(".eh-mat-gruppo"), mm = leggiModulo().materiali.find((y) => y.id === x.dataset.mat); if (g && mm) g.outerHTML = materialeHTML(mm); } });
   }
   Object.entries(trovati).forEach(([k, v]) => {
     if (k === "stand.pannelli") return;
@@ -1397,7 +1441,7 @@ function checklistHTML(d) {
 function vaiAllaVoce(k) {
   const p = $("#p-richiesta");
   const el = k === "date" ? $('[data-f="fiera.inizio"]', p) : k === "stand" ? $('[data-f="fiera.stand"]', p) : k === "documenti" ? $("#cartelle", p)
-    : k === "materiali" ? $("#sez-materiali", p) : k === "misure" ? $("#pannelli", p)
+    : k === "materiali" ? $("#sez-materiali", p) : k === "misure" ? ($$("#materiali .eh-mat", p).find((x) => ($('[data-m="tipo"]', x) || {}).value === "stand") || $("#sez-materiali", p))
     : k === "scadenze" ? ($$('#materiali [data-m="scadenza"]', p).find((x) => !x.value) || $("#sez-materiali", p)) : null;
   if (!el) return;
   el.scrollIntoView({ behavior: "smooth", block: "center" });
