@@ -450,7 +450,11 @@ function materialeHTML(m) {
   const id = m.id || "m" + Math.random().toString(36).slice(2, 9), tipo = TIPI.includes(m.tipo) ? m.tipo : "stand";
   const nascosti = ["scadenza", "larghezza", "altezza", "unita", "descrizione", "specifiche"]
     .map((k) => `<input type="hidden" data-m="${k}" value="${esc(m[k] || (k === "unita" ? "cm" : ""))}">`).join("") + `<input type="hidden" data-m="tipo" value="${esc(tipo)}">`
-    + `<input type="hidden" data-m="origine" value="${m.origine === "ia" ? "ia" : ""}">`;
+    + `<input type="hidden" data-m="origine" value="${m.origine === "ia" ? "ia" : ""}">`
+    + `<input type="hidden" data-m="lingue" value="${esc((Array.isArray(m.lingue) ? m.lingue : String(m.lingue || "").split(",")).filter(Boolean).join(","))}">`;
+  const lingueM = (Array.isArray(m.lingue) ? m.lingue : String(m.lingue || "").split(",")).filter((l) => LINGUE[l]);
+  const lingueHTML = lingueM.length ? `<span class="eh-dato">${ic("lingua")}${esc(lingueM.map((l) => LINGUE[l]._nome).join(", "))}</span>` : "";
+  const noteHTML = m.specifiche ? `<div class="eh-mat-note">${ic("commento")}<span>${esc(m.specifiche)}</span></div>` : "";
   const sup = tipo === "stand" ? leggiSuperfici() : [];
   const misure = tipo === "stand" && sup.length ? sup.map((p) => `<span class="eh-dato${p.fonte === "documento" ? " ia" : ""}"${p.fonte === "documento" ? ` data-tip="${esc(t("letto_da", { file: p.file || "" }))}"` : ""}>${ic("righello")}${esc((p.nome ? p.nome + " · " : "") + misuraSup(p))}</span>`).join("")
     : MISURE_TIPI.includes(tipo) ? (latoMat(m) ? `<span class="eh-dato">${ic("righello")}${esc(latoMat(m))}</span>`
@@ -469,7 +473,7 @@ function materialeHTML(m) {
       <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${((ST.richiesta.fasi || {})[id] || {}).nota === "info" ? "" : "hidden"}>
         <span class="campo eh-area"><textarea data-risposta-testo="${esc(id)}" maxlength="4000" placeholder="${esc(t("info_segnaposto"))}"></textarea></span>
         <button class="pul principale medio" data-rispondi="${esc(id)}">${ic("invia")}<span>${esc(t("info_rispondi"))}</span></button></div>
-      <div class="eh-dati">${misure}${quando}</div>
+      <div class="eh-dati">${misure}${quando}${lingueHTML}</div>${noteHTML}
       <div class="eh-allegati" data-allegati="${esc(id)}">${ST.richiesta.id ? listaFile("materiale", id) : ""}</div>
       ${ST.richiesta.id ? `<div class="eh-azioni"><button class="pul medio" data-allega="${esc(id)}">${ic("carica")}<span>${esc(t("pr_allega"))}</span></button></div>` : ""}
     </div></div>
@@ -481,7 +485,10 @@ function materialeHTML(m) {
 // settimana prima della fiera, o un giorno). Restituisce il materiale, o null se si annulla.
 function procedura(m0) {
   const f = (ST.richiesta && ST.richiesta.dati && ST.richiesta.dati.fiera) || leggiModulo().fiera || {}, inizio = f.inizio;
-  const m = Object.assign({ tipo: "", descrizione: "", larghezza: "", altezza: "", unita: "cm", scadenza: "", specifiche: "" }, m0 || {});
+  const m = Object.assign({ tipo: "", descrizione: "", larghezza: "", altezza: "", unita: "cm", scadenza: "", specifiche: "", lingue: [] }, m0 || {});
+  // le lingue: quelle del materiale; per uno nuovo quelle già usate nella fiera
+  m.lingue = (Array.isArray(m.lingue) ? m.lingue : String(m.lingue || "").split(",")).filter((l) => LINGUE[l]);
+  if (!m0) m.lingue = leggiModulo().grafiche.lingue.slice();
   let passo = m0 ? 2 : 1, nonSo = m0 ? !(m.larghezza || m.altezza) : false;
   // le superfici dello stand (solo per la grafica dello stand): una copia, scritta nel modulo solo con "Salva/Aggiungi"
   let sup = leggiSuperfici().map((x) => Object.assign({}, x)), supIgnote = m0 && m0.tipo === "stand" ? !sup.length : false;
@@ -496,8 +503,10 @@ function procedura(m0) {
       if (passo === 1) corpo = `<h4>${esc(t("pr_cosa"))}</h4><p class="eh-aiuto">${esc(t("pr_cosa_aiuto"))}</p>
         <div class="eh-tipi">${TIPI.map((k) => `<button class="eh-tipo${k === m.tipo ? " scelto" : ""}" data-tipo-scegli="${k}"><span class="tessera l-acc">${ic("t_" + k)}</span><b>${esc(t("tipo_" + k))}</b><span>${esc(t("tsub_" + k))}</span></button>`).join("")}</div>`;
       if (passo === 2) corpo = `<div class="eh-tipo-scelto"><span class="tessera l-acc">${ic("t_" + m.tipo)}</span><b>${esc(t("tipo_" + m.tipo))}</b><button class="eh-link" data-p-vai="1">${esc(t("pr_cambia"))}</button></div>
-        <h4>${esc(t("pr_descr"))}</h4><p class="eh-aiuto">${esc(t("pr_descr_aiuto"))}</p>
+        <h4>${esc(t("pr_descr"))}</h4><p class="eh-aiuto">${esc(t("pr_descr_aiuto2"))}</p>
         <span class="campo eh-area grande"><textarea id="pr-descr" maxlength="600" placeholder="${esc(t("tes_" + m.tipo))}">${esc(m.descrizione)}</textarea></span>
+        <h4 class="due">${esc(t("pr_lingue"))}</h4>
+        <div class="eh-lingue pr">${ORDINE_LINGUE.map((l) => `<button class="sigla ${m.lingue.includes(l) ? "l-acc scelta" : "spenta"}" data-p-lingua="${l}">${esc(LINGUE[l]._nome)}</button>`).join("")}</div>
         ${m.tipo === "stand" ? `<h4 class="due">${esc(t("pr_superfici"))}</h4><p class="eh-aiuto">${esc(t("pr_superfici_aiuto"))}</p>
         <div class="eh-superfici${supIgnote ? " spente" : ""}">${sup.map((x, i) => `<div class="eh-sup" data-sup="${i}">
           <span class="campo nome"><input data-s="nome" maxlength="80" placeholder="${esc(t("pr_sup_nome"))}" value="${esc(x.nome || "")}"></span>
@@ -513,7 +522,9 @@ function procedura(m0) {
         <div class="eh-misure${nonSo ? " spente" : ""}"><span class="campo"><input id="pr-l" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_larghezza"))}" value="${esc(m.larghezza)}"></span><span class="per">×</span>
           <span class="campo"><input id="pr-a" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_altezza"))}" value="${esc(m.altezza)}"></span>
           <span class="eh-unita">${["cm", "mm", "m"].map((u) => `<button class="${u === m.unita ? "scelta" : ""}" data-p-unita="${u}">${u}</button>`).join("")}</span></div>
-        <label class="eh-spunta"><input type="checkbox" id="pr-nonso" ${nonSo ? "checked" : ""}><span>${esc(t("pr_sconosciute"))}</span></label>` : ""}`;
+        <label class="eh-spunta"><input type="checkbox" id="pr-nonso" ${nonSo ? "checked" : ""}><span>${esc(t("pr_sconosciute"))}</span></label>` : ""}
+        <h4 class="due">${esc(t("pr_note"))}</h4>
+        <span class="campo eh-area grande"><textarea id="pr-note" maxlength="600" placeholder="${esc(t("pr_note_es"))}">${esc(m.specifiche)}</textarea></span>`;
       if (passo === 3) {
         const scelte = inizio ? [[21, "pr_sett3"], [14, "pr_sett2"], [7, "pr_sett1"]].map(([gg, et]) => { const v = prima(gg);
           return `<button class="eh-quando${m.scadenza === v ? " scelto" : ""}" data-p-data="${v}"><b>${esc(t(et))}</b><span>${esc(dataLunga(v))}</span></button>`; }).join("") : "";
@@ -531,6 +542,7 @@ function procedura(m0) {
     const leggi = () => {
       const v = (sel) => { const el = $(sel, d); return el ? el.value.trim() : null; };
       if (v("#pr-descr") !== null) m.descrizione = v("#pr-descr");
+      if (v("#pr-note") !== null) m.specifiche = v("#pr-note");
       if (v("#pr-l") !== null) { m.larghezza = nonSo ? "" : v("#pr-l"); m.altezza = nonSo ? "" : v("#pr-a"); }
       if (v("#pr-data")) m.scadenza = v("#pr-data");
       // le superfici scritte (una riga cambiata a mano non è più "dal documento")
@@ -544,6 +556,7 @@ function procedura(m0) {
       const el = e.target;
       const tp = el.closest("[data-tipo-scegli]"); if (tp) { m.tipo = tp.dataset.tipoScegli; if (!MISURE_TIPI.includes(m.tipo)) { m.larghezza = ""; m.altezza = ""; } passo = 2; disegna(); return; }
       const va = el.closest("[data-p-vai]"); if (va) { leggi(); passo = +va.dataset.pVai; disegna(); return; }
+      const pl = el.closest("[data-p-lingua]"); if (pl) { leggi(); const l = pl.dataset.pLingua; m.lingue = m.lingue.includes(l) ? m.lingue.filter((x) => x !== l) : m.lingue.concat([l]); disegna(); return; }
       const un = el.closest("[data-p-unita]"); if (un) { leggi(); m.unita = un.dataset.pUnita; disegna(); return; }
       const dt = el.closest("[data-p-data]"); if (dt) { m.scadenza = dt.dataset.pData; disegna(); return; }
       if (el.closest("[data-p-chiudi]")) { chiudi(null); return; }
@@ -551,6 +564,7 @@ function procedura(m0) {
       const st = el.closest("[data-sup-togli]"); if (st) { leggi(); sup.splice(+st.dataset.supTogli, 1); if (!sup.length) sup.push({ nome: "", larghezza: "", altezza: "", unita: "cm", quantita: "1" }); disegna(); return; }
       if (el.closest("[data-p-fine]")) {
         leggi();
+        m.lingue = ORDINE_LINGUE.filter((l) => m.lingue.includes(l)).join(",");
         // la grafica dello stand: le superfici vanno nel modulo (stand.pannelli); "Sconosciute" = nessuna
         if (m.tipo === "stand") { scriviSuperfici(supIgnote ? [] : sup.filter((x) => x.nome || x.larghezza || x.altezza).map((x) => Object.assign({ id: x.id || "p" + Math.random().toString(36).slice(2, 9) }, x))); m.larghezza = ""; m.altezza = ""; }
         chiudi(m);
@@ -906,6 +920,7 @@ function disegnaRichiesta(d) {
             ${campo("fiera.padiglione", t("c_padiglione"), f.padiglione, { s: "s1" })}
             ${campo("fiera.stand", t("c_stand"), f.stand, { s: "s1" })}
             ${campo("fiera.sito", t("c_sito"), f.sito, { s: "s6", tipo: "url" })}
+            ${campo("grafiche.macchine", t("c_macchine"), d.grafiche.macchine, { s: "s6", area: true })}
           </div></div></section>
 
         <section class="scheda">${testa({ icona: "documento", titolo: t("sez_documenti") })}
@@ -929,12 +944,10 @@ function disegnaRichiesta(d) {
         <section class="scheda">${testa({ icona: "materiale", titolo: t("sez_materiali") })}
           <div class="corpo" id="sez-materiali">${materialiSezioneHTML(d)}</div></section>
 
-        <section class="scheda">${testa({ icona: "commento", titolo: t("sez_grafiche") })}
-          <div class="corpo"><div class="eh-campi">
-            <div class="eh-campo s6"><span class="et">${esc(t("c_lingue"))}</span><div class="eh-lingue" id="lingue-g">${lingue}</div></div>
-            ${campo("grafiche.macchine", t("c_macchine"), d.grafiche.macchine, { s: "s6", area: true })}
-            ${campo("note", t("c_note"), d.note, { s: "s6", area: true })}
-          </div></div></section>
+        <!-- (utente 2026-12-01) niente più sezione "Grafiche e note": lingue e note stanno in ogni materiale, le macchine
+             esposte nella scheda della fiera. Le lingue e le note di prima restano qui, nascoste, e si salvano uguali -->
+        <input type="hidden" data-f="note" value="${esc(d.note || "")}">
+        <input type="hidden" id="lingue-dati" value="${esc((d.grafiche.lingue || []).join(","))}">
       </div>
 
       <div class="colonna">
@@ -952,12 +965,17 @@ function leggiModulo() {
   const p = $("#p-richiesta"), d = vuota();
   d.grafiche.lingue = [];
   $$("[data-f]", p).forEach((el) => { const [a, b] = el.dataset.f.split("."); if (b) d[a][b] = el.value.trim(); else d[a] = el.value.trim(); });
-  d.grafiche.lingue = $$("#lingue-g .sigla.scelta", p).map((el) => el.dataset.linguaG);
+  const lingueDi = (v) => String(v || "").split(",").map((x) => x.trim()).filter(Boolean);
   d.materiali = $$(".eh-mat", p).map((m) => {
     const o = { id: m.dataset.mat };
     $$("[data-m]", m).forEach((el) => { o[el.dataset.m] = el.dataset.v !== undefined ? el.dataset.v : el.value.trim(); });
     return o;
   });
+  // (2026-12-01) le lingue: quelle di ogni materiale; quelle della fiera = tutte insieme (o quelle di prima, se nessun
+  // materiale ne ha: le leggono il pannello e il progetto in Claude)
+  d.materiali.forEach((m) => { m.lingue = lingueDi(m.lingue); });
+  const tutte = [...new Set(d.materiali.flatMap((m) => m.lingue))];
+  d.grafiche.lingue = tutte.length ? ORDINE_LINGUE.filter((l) => tutte.includes(l)) : lingueDi(($("#lingue-dati", p) || {}).value);
   // le superfici dello stand (2026-11-30, dal 2026-12-01 scritte nella procedura della grafica dello stand)
   d.stand.pannelli = leggiSuperfici();
   return d;
@@ -2151,3 +2169,19 @@ async function installaApp() {
 }
 misuraFinestra();
 avvio();
+
+// (utente 2026-12-01) "Cronologia e commenti": si vedono al massimo 10 voci, le altre scorrendo DENTRO la cronologia.
+// L'altezza è quella delle prime 10 voci (sono alte diverse); si ricalcola da sola a ogni cambio della pagina.
+(function cronologia10() {
+  let attesa = false;
+  const limita = () => {
+    attesa = false;
+    document.querySelectorAll(".eh-eventi").forEach((box) => {
+      const ev = Array.from(box.children).filter((x) => x.classList.contains("eh-evento"));
+      const h = ev.length > 10 ? Math.ceil(ev[9].offsetTop + ev[9].offsetHeight + 2) + "px" : "none";
+      if (box.style.maxHeight !== h) box.style.maxHeight = h;
+    });
+  };
+  new MutationObserver(() => { if (!attesa) { attesa = true; requestAnimationFrame(limita); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+})();

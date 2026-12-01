@@ -514,3 +514,13 @@ html.scuro .eh-dato.manca { background: var(--c-fondo_warn); }
   background: var(--c-fondo_warn); color: var(--c-warn); font-size: 10px; font-weight: 700; letter-spacing: .03em; box-shadow: inset 0 0 0 1px #5E3FC440; cursor: default; }
 .eh-ia i { font-size: 10px; }
 .eh-dato.ia { border-color: #5E3FC455; }
+
+/* (utente 2026-12-01) lingue e note dentro il materiale */
+.eh-lingue.pr { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.eh-lingue.pr .sigla { cursor: pointer; height: 32px; padding: 0 14px; font-size: 12.5px; border: 0; font: inherit; font-weight: 600; }
+.eh-mat-note { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.45; color: var(--c-testo); padding: 8px 12px; border-radius: 12px;
+  background: var(--c-card, #FFFFFF); border: 1px solid var(--c-bordo); }
+.eh-mat-note i { color: var(--c-tenue); margin-top: 2px; }
+
+/* (utente 2026-12-01) la cronologia: 10 voci, poi scorre da sola (l'altezza la mette cronologia10 in JS) */
+.eh-eventi { position: relative; max-height: none; overflow-y: auto; overflow-x: hidden; }
