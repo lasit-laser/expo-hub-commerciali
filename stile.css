@@ -384,3 +384,29 @@ html.scuro .eh-pop { background: linear-gradient(180deg, #1B355C 0%, #142A4C 100
 html.scuro .eh-check .spunta { background: transparent; border-color: #B49BFF; }
 html.scuro .eh-check > i { color: #B49BFF; }
 html.scuro .eh-check:not(.fatto):hover, html.scuro .eh-check-barra { background: #24446F; }
+/* (utente 2026-12-01) VIOLA al posto del giallino e del marroncino in tutta l'interfaccia: il colore "warn" del kit
+   (tag "Manca", stati in lavorazione/revisione, avvisi, file da consegnare, checklist) diventa viola chiaro (fondo) e
+   viola scuro (testo e bordi). Il kit non si tocca: qui si ridefiniscono le sue variabili e i bordi scritti a mano. */
+:root { --c-warn: #5E3FC4; --c-fondo_warn: #F0EBFF; --c-spento_warn: #D5C9FA; }
+html.scuro:root { --c-warn: #C4B1FF; --c-fondo_warn: #2D2552; --c-spento_warn: #4D4282; }
+.l-warn { box-shadow: inset 0 0 0 1px #5E3FC440; }
+.numero.l-warn, .tessera.l-warn { border-color: #5E3FC430; }
+.scheda.bordo-warn { border-color: #5E3FC499; }
+.sotto-sez.bordo-warn .st { border-color: #5E3FC480; }
+#dialogo .d-icona.l-warn { color: #7B5CE6; }
+.eh-cal .voce-cal.scadenza, .eh-mese-piccolo .gg span.s, .eh-legenda i.q.s { box-shadow: inset 0 0 0 1px #5E3FC440; }
+.eh-mese-piccolo .gg span.multi.s-bordo { box-shadow: inset 0 0 0 2px #5E3FC4; }
+/* la checklist: viola scuro per le voci da fare, viola chiaro per la barra e il passaggio del mouse */
+.eh-check .spunta { border-color: #7B5CE6; }
+.eh-check > i { color: #7B5CE6; }
+.eh-check:not(.fatto):hover, .eh-check-barra { background: #EAE3FF; }
+html.scuro .eh-check .spunta { border-color: #C4B1FF; }
+html.scuro .eh-check > i { color: #C4B1FF; }
+html.scuro .eh-check:not(.fatto):hover, html.scuro .eh-check-barra { background: #3A3068; }
+/* il bagliore del punto raggiunto: viola che sfuma nel viola chiaro */
+@keyframes eh-lampeggia { 0% { box-shadow: 0 0 0 0 #5E3FC400; } 18% { box-shadow: 0 0 0 4px #5E3FC4CC; } 55% { box-shadow: 0 0 0 7px #B49BFF80; } 100% { box-shadow: 0 0 0 10px #D9CCFF00; } }
+/* la ricerca nel CRM (righe sotto i dati della fiera): viola chiaro, tranne "trovata" (verde) */
+.eh-crm-riga.l-mu, .eh-crm-riga.l-acc, .eh-crm-riga.l-warn { background: #F0EBFF !important; box-shadow: inset 0 0 0 1px #5E3FC433 !important; }
+.eh-crm-riga.l-mu > i, .eh-crm-riga.l-acc > i, .eh-crm-riga.l-warn > i { color: #5E3FC4 !important; }
+html.scuro .eh-crm-riga.l-mu, html.scuro .eh-crm-riga.l-acc, html.scuro .eh-crm-riga.l-warn { background: #2D2552 !important; }
+html.scuro .eh-crm-riga.l-mu > i, html.scuro .eh-crm-riga.l-acc > i, html.scuro .eh-crm-riga.l-warn > i { color: #C4B1FF !important; }
