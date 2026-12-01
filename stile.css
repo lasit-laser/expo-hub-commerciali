@@ -371,3 +371,6 @@ html.scuro .eh-pop { background: linear-gradient(180deg, #1B355C 0%, #142A4C 100
 .eh-check > i { margin-left: auto; font-size: 10px; color: var(--c-warn); }
 .eh-lampeggia { animation: eh-lampeggia 1.4s ease; }
 @keyframes eh-lampeggia { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25%, 60% { box-shadow: 0 0 0 4px #E0A80066; } }
+
+/* (utente 2026-12-01) il bagliore del punto raggiunto: blu scuro che sfuma nell'azzurro (non giallino) */
+@keyframes eh-lampeggia { 0% { box-shadow: 0 0 0 0 #103A7200; } 18% { box-shadow: 0 0 0 4px #103A72CC; } 55% { box-shadow: 0 0 0 7px #4FA8F266; } 100% { box-shadow: 0 0 0 10px #8EC5FF00; } }
