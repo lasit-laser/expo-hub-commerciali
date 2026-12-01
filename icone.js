@@ -40,6 +40,8 @@ const SVG_ICONE = {
   // il CRM (2026-11-30): cerca nel CRM, apri nel CRM
   cerca: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  // la campanella delle novità (2026-12-01)
+  campanella: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
 };
 function ic(nome) {
   const d = SVG_ICONE[nome];

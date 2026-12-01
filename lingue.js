@@ -3,6 +3,9 @@
 "use strict";
 const LINGUE = {
   it: { _nome: "Italiano",
+    chk_titolo: "Da completare", chk_fatti: "{n} di {tot} fatti", chk_tutto: "Tutto completo", chk_vai: "Clicca per andare a completarlo", chk_date: "Date della fiera", chk_stand: "Padiglione e stand", chk_documenti: "Documenti dell'allestitore", chk_materiali: "Materiali richiesti", chk_scadenze: "Data dei file per ogni materiale", chk_misure: "Misure delle grafiche dello stand",
+    cal_insieme: "{n} fiere insieme",
+    camp_tip: "Novità nelle tue fiere", camp_titolo: "Novità nelle tue fiere", camp_lette: "Segna tutte come lette", camp_vuota: "Nessuna novità per ora.", camp_nuove: "Nuove · {n}", oggi: "oggi", ieri: "ieri",
     err_obbligatori: "Compila i campi obbligatori: {campi}.", err_date_ordine: "L'ultimo giorno della fiera viene prima del primo giorno.", letto_doc: "Letto dai documenti: controlla", letto_da: "Letto da «{file}»: controlla", lettura_corso: "Sto leggendo i documenti per compilare i campi…", lettura_fatta: "Campi compilati dai documenti: {n}. Controllali prima di inviare.", lettura_niente: "Nei documenti non ho trovato dati per i campi.", lettura_errore: "Lettura automatica non riuscita: compila i campi a mano.", lettura_limite: "Troppe letture in poco tempo: riprova fra qualche minuto.", lettura_non_letti: "Non letti in automatico (formato o dimensione): {nomi}", nuovi_commenti: "Nuovi commenti · {n}", novita_n: "Novità · {n}",
     accesso_campo: "Il tuo link personale", accesso_entra: "Entra", accesso_non_valido: "Questo link non funziona. Controlla di averlo copiato tutto, oppure chiedine uno nuovo al marketing.",
     accesso_titolo: "Apri il tuo link personale", accesso_testo: "Per entrare in Expo Hub apri il link personale che ti ha mandato il marketing LASIT, oppure incollalo qui sotto. Basta una volta: poi su questo dispositivo la pagina ti riconosce da sola.",
@@ -73,6 +76,9 @@ const LINGUE = {
     lingua: "Lingua", annulla: "Annulla" },
 
   en: { _nome: "English",
+    chk_titolo: "To complete", chk_fatti: "{n} of {tot} done", chk_tutto: "All complete", chk_vai: "Click to go and complete it", chk_date: "Fair dates", chk_stand: "Hall and stand", chk_documenti: "Stand builder documents", chk_materiali: "Requested materials", chk_scadenze: "Files date for each material", chk_misure: "Sizes of the stand graphics",
+    cal_insieme: "{n} fairs at the same time",
+    camp_tip: "News in your fairs", camp_titolo: "News in your fairs", camp_lette: "Mark all as read", camp_vuota: "No news for now.", camp_nuove: "New · {n}", oggi: "today", ieri: "yesterday",
     err_obbligatori: "Fill in the required fields: {campi}.", err_date_ordine: "The fair's last day comes before its first day.", letto_doc: "Read from the documents: please check", letto_da: "Read from “{file}”: please check", lettura_corso: "Reading the documents to fill in the fields…", lettura_fatta: "Fields filled in from the documents: {n}. Check them before sending.", lettura_niente: "No data for the fields was found in the documents.", lettura_errore: "Automatic reading failed: please fill in the fields by hand.", lettura_limite: "Too many readings in a short time: try again in a few minutes.", lettura_non_letti: "Not read automatically (format or size): {nomi}", nuovi_commenti: "New comments · {n}", novita_n: "New · {n}",
     accesso_campo: "Your personal link", accesso_entra: "Enter", accesso_non_valido: "This link doesn't work. Check that you copied all of it, or ask marketing for a new one.",
     accesso_titolo: "Open your personal link", accesso_testo: "To enter Expo Hub, open the personal link LASIT marketing sent you, or paste it below. You only need to do it once: after that this device recognises you automatically.",
@@ -143,6 +149,9 @@ const LINGUE = {
     lingua: "Language", annulla: "Cancel" },
 
   fr: { _nome: "Français",
+    chk_titolo: "À compléter", chk_fatti: "{n} sur {tot} faits", chk_tutto: "Tout est complet", chk_vai: "Cliquez pour aller le compléter", chk_date: "Dates du salon", chk_stand: "Hall et stand", chk_documenti: "Documents du standiste", chk_materiali: "Supports demandés", chk_scadenze: "Date des fichiers pour chaque support", chk_misure: "Dimensions des visuels du stand",
+    cal_insieme: "{n} salons en même temps",
+    camp_tip: "Nouveautés de vos salons", camp_titolo: "Nouveautés de vos salons", camp_lette: "Tout marquer comme lu", camp_vuota: "Aucune nouveauté pour l'instant.", camp_nuove: "Nouvelles · {n}", oggi: "aujourd'hui", ieri: "hier",
     err_obbligatori: "Remplissez les champs obligatoires : {campi}.", err_date_ordine: "Le dernier jour du salon est avant le premier jour.", letto_doc: "Lu dans les documents : à vérifier", letto_da: "Lu dans « {file} » : à vérifier", lettura_corso: "Lecture des documents pour remplir les champs…", lettura_fatta: "Champs remplis à partir des documents : {n}. Vérifiez-les avant l'envoi.", lettura_niente: "Aucune donnée pour les champs n'a été trouvée dans les documents.", lettura_errore: "La lecture automatique a échoué : remplissez les champs à la main.", lettura_limite: "Trop de lectures en peu de temps : réessayez dans quelques minutes.", lettura_non_letti: "Non lus automatiquement (format ou taille) : {nomi}", nuovi_commenti: "Nouveaux commentaires · {n}", novita_n: "Nouveautés · {n}",
     accesso_campo: "Votre lien personnel", accesso_entra: "Entrer", accesso_non_valido: "Ce lien ne fonctionne pas. Vérifiez que vous l'avez copié en entier, ou demandez-en un nouveau au marketing.",
     accesso_titolo: "Ouvrez votre lien personnel", accesso_testo: "Pour entrer dans Expo Hub, ouvrez le lien personnel envoyé par le marketing LASIT, ou collez-le ci-dessous. Une seule fois suffit : ensuite cet appareil vous reconnaît automatiquement.",
@@ -213,6 +222,9 @@ const LINGUE = {
     lingua: "Langue", annulla: "Annuler" },
 
   de: { _nome: "Deutsch",
+    chk_titolo: "Noch zu erledigen", chk_fatti: "{n} von {tot} erledigt", chk_tutto: "Alles vollständig", chk_vai: "Klicken, um es zu ergänzen", chk_date: "Messetermine", chk_stand: "Halle und Stand", chk_documenti: "Unterlagen des Standbauers", chk_materiali: "Angeforderte Materialien", chk_scadenze: "Dateitermin für jedes Material", chk_misure: "Maße der Standgrafiken",
+    cal_insieme: "{n} Messen gleichzeitig",
+    camp_tip: "Neuigkeiten zu Ihren Messen", camp_titolo: "Neuigkeiten zu Ihren Messen", camp_lette: "Alle als gelesen markieren", camp_vuota: "Noch keine Neuigkeiten.", camp_nuove: "Neu · {n}", oggi: "heute", ieri: "gestern",
     err_obbligatori: "Bitte die Pflichtfelder ausfüllen: {campi}.", err_date_ordine: "Der letzte Messetag liegt vor dem ersten.", letto_doc: "Aus den Dokumenten gelesen: bitte prüfen", letto_da: "Aus „{file}“ gelesen: bitte prüfen", lettura_corso: "Die Dokumente werden gelesen, um die Felder auszufüllen …", lettura_fatta: "Aus den Dokumenten ausgefüllte Felder: {n}. Bitte vor dem Senden prüfen.", lettura_niente: "In den Dokumenten wurden keine Daten für die Felder gefunden.", lettura_errore: "Automatisches Lesen fehlgeschlagen: bitte die Felder von Hand ausfüllen.", lettura_limite: "Zu viele Lesevorgänge in kurzer Zeit: bitte in ein paar Minuten erneut versuchen.", lettura_non_letti: "Nicht automatisch gelesen (Format oder Größe): {nomi}", nuovi_commenti: "Neue Kommentare · {n}", novita_n: "Neu · {n}",
     accesso_campo: "Ihr persönlicher Link", accesso_entra: "Öffnen", accesso_non_valido: "Dieser Link funktioniert nicht. Prüfen Sie, ob Sie ihn vollständig kopiert haben, oder fordern Sie beim Marketing einen neuen an.",
     accesso_titolo: "Öffnen Sie Ihren persönlichen Link", accesso_testo: "Um Expo Hub zu öffnen, verwenden Sie den persönlichen Link vom LASIT-Marketing oder fügen Sie ihn unten ein. Einmal genügt: danach erkennt Sie dieses Gerät automatisch.",
@@ -283,6 +295,9 @@ const LINGUE = {
     lingua: "Sprache", annulla: "Abbrechen" },
 
   es: { _nome: "Español",
+    chk_titolo: "Por completar", chk_fatti: "{n} de {tot} hechos", chk_tutto: "Todo completo", chk_vai: "Haz clic para ir a completarlo", chk_date: "Fechas de la feria", chk_stand: "Pabellón y stand", chk_documenti: "Documentos del montador", chk_materiali: "Materiales solicitados", chk_scadenze: "Fecha de los archivos de cada material", chk_misure: "Medidas de las gráficas del stand",
+    cal_insieme: "{n} ferias a la vez",
+    camp_tip: "Novedades de tus ferias", camp_titolo: "Novedades de tus ferias", camp_lette: "Marcar todo como leído", camp_vuota: "No hay novedades por ahora.", camp_nuove: "Nuevas · {n}", oggi: "hoy", ieri: "ayer",
     err_obbligatori: "Rellena los campos obligatorios: {campi}.", err_date_ordine: "El último día de la feria es anterior al primero.", letto_doc: "Leído de los documentos: compruébalo", letto_da: "Leído de «{file}»: compruébalo", lettura_corso: "Leyendo los documentos para rellenar los campos…", lettura_fatta: "Campos rellenados a partir de los documentos: {n}. Revísalos antes de enviar.", lettura_niente: "No se han encontrado datos para los campos en los documentos.", lettura_errore: "La lectura automática no ha funcionado: rellena los campos a mano.", lettura_limite: "Demasiadas lecturas en poco tiempo: inténtalo de nuevo dentro de unos minutos.", lettura_non_letti: "No leídos automáticamente (formato o tamaño): {nomi}", nuovi_commenti: "Comentarios nuevos · {n}", novita_n: "Novedades · {n}",
     accesso_campo: "Tu enlace personal", accesso_entra: "Entrar", accesso_non_valido: "Este enlace no funciona. Comprueba que lo has copiado entero o pide uno nuevo a marketing.",
     accesso_titolo: "Abre tu enlace personal", accesso_testo: "Para entrar en Expo Hub abre el enlace personal que te envió marketing de LASIT, o pégalo aquí abajo. Basta una vez: después este dispositivo te reconoce solo.",
@@ -353,6 +368,9 @@ const LINGUE = {
     lingua: "Idioma", annulla: "Cancelar" },
 
   pl: { _nome: "Polski",
+    chk_titolo: "Do uzupełnienia", chk_fatti: "{n} z {tot} gotowe", chk_tutto: "Wszystko gotowe", chk_vai: "Kliknij, aby przejść i uzupełnić", chk_date: "Daty targów", chk_stand: "Hala i stoisko", chk_documenti: "Dokumenty wykonawcy stoiska", chk_materiali: "Zamówione materiały", chk_scadenze: "Termin plików dla każdego materiału", chk_misure: "Wymiary grafik stoiska",
+    cal_insieme: "{n} targów naraz",
+    camp_tip: "Nowości z Twoich targów", camp_titolo: "Nowości z Twoich targów", camp_lette: "Oznacz wszystko jako przeczytane", camp_vuota: "Na razie brak nowości.", camp_nuove: "Nowe · {n}", oggi: "dziś", ieri: "wczoraj",
     err_obbligatori: "Wypełnij wymagane pola: {campi}.", err_date_ordine: "Ostatni dzień targów jest wcześniej niż pierwszy.", letto_doc: "Odczytane z dokumentów: sprawdź", letto_da: "Odczytane z „{file}”: sprawdź", lettura_corso: "Odczytuję dokumenty, aby wypełnić pola…", lettura_fatta: "Pola wypełnione na podstawie dokumentów: {n}. Sprawdź je przed wysłaniem.", lettura_niente: "W dokumentach nie znaleziono danych do pól.", lettura_errore: "Automatyczny odczyt nie powiódł się: wypełnij pola ręcznie.", lettura_limite: "Zbyt wiele odczytów w krótkim czasie: spróbuj ponownie za kilka minut.", lettura_non_letti: "Nie odczytano automatycznie (format lub rozmiar): {nomi}", nuovi_commenti: "Nowe komentarze · {n}", novita_n: "Nowości · {n}",
     accesso_campo: "Twój osobisty link", accesso_entra: "Wejdź", accesso_non_valido: "Ten link nie działa. Sprawdź, czy skopiowano go w całości, lub poproś dział marketingu o nowy.",
     accesso_titolo: "Otwórz swój osobisty link", accesso_testo: "Aby wejść do Expo Hub, otwórz osobisty link od działu marketingu LASIT lub wklej go poniżej. Wystarczy raz: potem to urządzenie rozpozna Cię automatycznie.",
