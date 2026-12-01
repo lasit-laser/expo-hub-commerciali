@@ -40,6 +40,19 @@ const SVG_ICONE = {
   // il CRM (2026-11-30): cerca nel CRM, apri nel CRM
   cerca: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  // (2026-12-01) i tipi di materiale nella procedura a passi, la matita (Modifica) e il righello (misure)
+  t_stand: '<rect x="3" y="4" width="18" height="12.5" rx="1"/><path d="M3 20h18M7 16.5V20M17 16.5V20M7 8h6M7 11h4"/>',
+  t_rollup: '<rect x="7" y="2.5" width="10" height="15.5" rx="1"/><path d="M5.5 21h13M12 18v3M9.5 6.5h5M9.5 9.5h3"/>',
+  t_totem: '<path d="M8 3h8v18H8z"/><path d="M6 21h12M10.5 7h3M10.5 10h3"/>',
+  t_banco: '<path d="M3 8.5h18v3H3z"/><path d="M5 11.5V20h14v-8.5M9.5 15h5"/>',
+  t_video: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/><path d="M10.5 7.8l4 2.2-4 2.2z"/>',
+  t_brochure: '<path d="M3 5.5l6-2 6 2 6-2v15l-6 2-6-2-6 2z"/><path d="M9 3.5v15M15 5.5v15"/>',
+  t_catalogo: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v14.5H6.5A1.5 1.5 0 0 0 5 19z"/><path d="M5 19a1.5 1.5 0 0 0 1.5 1.5H19v-3"/><path d="M9 7.5h6"/>',
+  t_inviti: '<rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="M3.8 6.5l8.2 6.3 8.2-6.3"/>',
+  t_gadget: '<rect x="4" y="10" width="16" height="10" rx="1"/><path d="M3 7h18v3H3zM12 7v13"/><path d="M12 7C10.5 3.5 7 3.8 8 7M12 7c1.5-3.5 5-3.2 4 0"/>',
+  t_altro: '<circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/>',
+  matita: '<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19z"/><path d="M14.5 6l3.5 3.5"/>',
+  righello: '<path d="M3 15.5L15.5 3 21 8.5 8.5 21z"/><path d="M7 11.5l2 2M10 8.5l2 2M13 5.5l2 2"/>',
   // la campanella delle novità (2026-12-01)
   campanella: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
 };

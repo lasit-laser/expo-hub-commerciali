@@ -410,3 +410,89 @@ html.scuro .eh-check:not(.fatto):hover, html.scuro .eh-check-barra { background:
 .eh-crm-riga.l-mu > i, .eh-crm-riga.l-acc > i, .eh-crm-riga.l-warn > i { color: #5E3FC4 !important; }
 html.scuro .eh-crm-riga.l-mu, html.scuro .eh-crm-riga.l-acc, html.scuro .eh-crm-riga.l-warn { background: #2D2552 !important; }
 html.scuro .eh-crm-riga.l-mu > i, html.scuro .eh-crm-riga.l-acc > i, html.scuro .eh-crm-riga.l-warn > i { color: #C4B1FF !important; }
+
+/* (utente 2026-12-01) i MATERIALI con la procedura a passi (forma A): le tessere dei tipi (procedura e modulo semplificato) */
+.eh-tipi { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.eh-tipo { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 14px 8px 12px; border-radius: 14px;
+  border: 1px solid var(--c-bordo); background: #FFFFFF; cursor: pointer; font: inherit; color: var(--c-testo); transition: border-color .12s, background .12s, transform .12s; }
+.eh-tipo:hover { border-color: var(--c-accento); background: var(--c-fondo_acc); transform: translateY(-1px); }
+.eh-tipo.scelto { border-color: var(--c-accento); box-shadow: 0 0 0 2px var(--c-accento) inset; }
+.eh-tipo .tessera { width: 44px; height: 44px; font-size: 22px; border-radius: 13px; }
+.eh-tipo b { font-weight: 600; font-size: 12px; line-height: 15px; }
+.eh-tipo > span:last-child:not(.tessera) { font-size: 10.5px; line-height: 13px; color: var(--c-tenue); }
+.eh-tipi.piccole { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 8px; }
+.eh-tipi.piccole .eh-tipo { flex-direction: row; text-align: left; padding: 8px 10px; gap: 8px; }
+.eh-tipi.piccole .eh-tipo .tessera { width: 30px; height: 30px; font-size: 15px; border-radius: 9px; }
+.eh-tipi.piccole .eh-tipo b { font-size: 11.5px; }
+#tipi-veloci { margin-top: 12px; padding: 12px; border-radius: 16px; background: var(--c-card_tenue); border: 1px solid var(--c-bordo); }
+.eh-procedura .eh-aiuto { font-size: 12px; color: var(--c-tenue); }
+
+/* la procedura */
+#dialogo.eh-procedura { width: 760px; padding-bottom: 22px; }
+.eh-pr-testa { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.eh-pr-testa h3 { margin: 0 !important; }
+.eh-passi { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--c-tenue); }
+.eh-passi em { width: 18px; height: 1px; background: var(--c-bordo_forte); }
+.eh-passi span { display: flex; align-items: center; gap: 6px; }
+.eh-passi i { width: 20px; height: 20px; border-radius: 10px; display: grid; place-items: center; font-style: normal; font-size: 10.5px; font-weight: 600;
+  border: 1px solid var(--c-bordo_forte); }
+.eh-passi .ora { color: var(--c-testo); font-weight: 600; }
+.eh-passi .ora i { background: var(--c-accento); border-color: var(--c-accento); color: #FFFFFF; }
+.eh-passi .fatto i { background: var(--c-fondo_acc); border-color: var(--c-accento); color: var(--c-accento); }
+.eh-pr-corpo { margin-top: 18px; min-height: 300px; }
+.eh-pr-corpo h4 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+.eh-pr-corpo h4.due { margin-top: 20px; }
+.eh-pr-corpo .campo { height: 44px; padding: 0 14px; border-radius: 12px; background: #FFFFFF; border: 1px solid var(--c-bordo_forte); display: flex; align-items: center; }
+.eh-pr-corpo .campo:focus-within { border-color: var(--c-accento); }
+.eh-pr-corpo .campo input { width: 100%; font-size: 14px; }
+.eh-pr-corpo .eh-area.grande { height: auto; padding: 10px 14px; margin-top: 10px; }
+.eh-pr-corpo .eh-area.grande textarea { width: 100%; min-height: 96px; font-size: 14px; line-height: 1.45; resize: vertical; }
+.eh-tipo-scelto { display: flex; align-items: center; gap: 10px; padding: 8px 12px; margin-bottom: 18px; border-radius: 12px; background: var(--c-fondo_acc); }
+.eh-tipo-scelto .tessera { width: 32px; height: 32px; font-size: 16px; border-radius: 9px; background: #FFFFFF; }
+.eh-tipo-scelto b { font-size: 13px; font-weight: 600; }
+.eh-link { border: 0; background: none; color: var(--c-accento); font: inherit; font-size: 12px; cursor: pointer; margin-left: auto; text-decoration: underline; }
+.eh-misure { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.eh-misure .campo { width: 150px; }
+.eh-misure .per { color: var(--c-tenue); font-size: 15px; }
+.eh-misure.spente { opacity: .4; pointer-events: none; }
+.eh-unita { display: flex; border: 1px solid var(--c-bordo_forte); border-radius: 12px; overflow: hidden; height: 44px; }
+.eh-unita button { border: 0; background: #FFFFFF; font: inherit; font-size: 13px; padding: 0 14px; cursor: pointer; color: var(--c-testo); }
+.eh-unita button + button { border-left: 1px solid var(--c-bordo); }
+.eh-unita button.scelta { background: var(--c-accento); color: #FFFFFF; font-weight: 600; }
+.eh-spunta { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; cursor: pointer; }
+.eh-spunta input { width: 18px; height: 18px; accent-color: var(--c-accento); }
+.eh-quandi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+.eh-quando { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--c-bordo);
+  background: #FFFFFF; cursor: pointer; font: inherit; color: var(--c-testo); text-align: left; }
+.eh-quando:hover { border-color: var(--c-accento); background: var(--c-fondo_acc); }
+.eh-quando.scelto { border-color: var(--c-accento); box-shadow: 0 0 0 2px var(--c-accento) inset; background: var(--c-fondo_acc); }
+.eh-quando b { font-size: 13px; font-weight: 600; }
+.eh-quando span { font-size: 12px; color: var(--c-tenue); }
+.eh-altra-data { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: 13px; color: var(--c-tenue); }
+.eh-altra-data .campo { width: 200px; }
+
+/* A · la scheda riassuntiva */
+.eh-mat-breve .eh-mat-testa { align-items: flex-start; margin-bottom: 8px; }
+.eh-mat-breve .eh-mat-testa .tessera { width: 44px; height: 44px; font-size: 22px; border-radius: 13px; }
+.eh-mat-tit { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; padding-top: 2px; }
+.eh-mat-tit b { font-size: 13.5px !important; }
+.eh-mat-tit span { font-size: 12.5px; line-height: 1.4; color: var(--c-testo); }
+.eh-mat-tit span.manca, .eh-dato.manca { color: var(--c-warn); }
+.eh-mat-breve .eh-mat-testa .pul { margin-left: 0; }
+.eh-mat-breve .eh-mat-testa .pul:first-of-type { margin-left: auto; }
+.eh-solo-icona { width: 34px; padding: 0 !important; justify-content: center; }
+.eh-dati { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px 54px; }
+.eh-dato { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 14px; background: #FFFFFF; border: 1px solid var(--c-bordo);
+  font-size: 11.5px; color: var(--c-testo); }
+.eh-dato.tenue { color: var(--c-tenue); }
+.eh-dato.manca { background: var(--c-fondo_warn); border-color: #9C5E0030; }
+.eh-mat-breve [data-fase], .eh-mat-breve .eh-allegati, .eh-mat-breve > .eh-azioni { margin-left: 54px; }
+
+.eh-mat-breve .eh-mat-corpo { margin-left: 54px; display: flex; flex-direction: column; gap: 8px; }
+.eh-mat-breve .eh-dati { margin: 0; }
+.eh-mat-breve .eh-fase { margin: 0; }
+#dialogo.eh-procedura p.eh-aiuto { margin: 2px 0 0; font-size: 12.5px; }
+html.scuro .eh-tipo, html.scuro .eh-quando, html.scuro .eh-unita button, html.scuro .eh-dato, html.scuro .eh-pr-corpo .campo, html.scuro .eh-tipo-scelto .tessera { background: #1B355C; color: var(--c-testo); }
+html.scuro .eh-tipo:hover, html.scuro .eh-quando:hover, html.scuro .eh-quando.scelto { background: #24446F; }
+html.scuro .eh-unita button.scelta { background: var(--c-accento); color: #FFFFFF; }
+html.scuro .eh-dato.manca { background: var(--c-fondo_warn); }

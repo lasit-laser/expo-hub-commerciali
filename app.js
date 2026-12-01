@@ -432,32 +432,105 @@ const MAX_CAMPO = { "fiera.nome": 160, "fiera.edizione": 20, "fiera.citta": 80, 
 // il motore lo tiene comunque)
 const conLavoro = (id) => ST.eventi.some((e) => e.materiale === id && (e.tipo === "versione" || e.tipo === "file"));
 
+// (utente 2026-12-01, forma A scelta) ogni materiale è una SCHEDA RIASSUNTIVA: tipo con la sua icona e la descrizione,
+// poi PER PRIMO lo stato con "tocca a te / al marketing", poi misure e data dei file, allegati e versioni. I dati si
+// cambiano dalla procedura a passi ("Modifica"); stanno in campi nascosti data-m, così leggiModulo resta uguale.
+// Le misure si chiedono solo per i materiali stampati sulle pareti (MISURE_TIPI).
+const MISURE_TIPI = ["stand", "rollup", "totem", "banco"];
+const latoMat = (m) => (m.larghezza && m.altezza ? `${m.larghezza} × ${m.altezza} ${m.unita || "cm"}` : "");
+const dataLunga = (iso) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" }) : "");
 function materialeHTML(m) {
-  const id = m.id || "m" + Math.random().toString(36).slice(2, 9);
-  const allegati = ST.richiesta.id ? listaFile("materiale", id) : `<div class="quieto">${esc(t("mat_salva_prima"))}</div>`;
-  return `<div class="eh-mat-gruppo"><div class="eh-mat" data-mat="${esc(id)}">
-    <div class="eh-mat-testa"><span class="tessera piccola">${ic("materiale")}</span><b>${esc(t("tipo_" + (m.tipo || "stand")))}</b>
-      ${conLavoro(id) ? "" : `<button class="pul medio" data-togli="${esc(id)}">${ic("cestino")}<span>${esc(t("mat_togli"))}</span></button>`}</div>
-    <div data-fase="${esc(id)}">${faseMatHTML(id)}</div>
-    <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${((ST.richiesta.fasi || {})[id] || {}).nota === "info" ? "" : "hidden"}>
-      <span class="campo eh-area"><textarea data-risposta-testo="${esc(id)}" maxlength="4000" placeholder="${esc(t("info_segnaposto"))}"></textarea></span>
-      <button class="pul principale medio" data-rispondi="${esc(id)}">${ic("invia")}<span>${esc(t("info_rispondi"))}</span></button></div>
-    <div class="eh-campi">
-      <label class="eh-campo s3"><span class="et">${esc(t("mat_tipo"))}</span>
-        <button class="tendina" data-campo="tipo-${esc(id)}" data-m="tipo" data-v="${esc(m.tipo || "stand")}"><span class="va">${esc(t("tipo_" + (m.tipo || "stand")))}</span>${ic("giu")}</button></label>
-      <label class="eh-campo s3"><span class="et">${esc(t("mat_scadenza"))}</span><span class="campo"><input data-m="scadenza" type="date" value="${esc(m.scadenza || "")}"></span></label>
-      <label class="eh-campo s2"><span class="et">${esc(t("mat_larghezza"))}</span><span class="campo"><input data-m="larghezza" maxlength="12" inputmode="decimal" value="${esc(m.larghezza || "")}"></span></label>
-      <label class="eh-campo s2"><span class="et">${esc(t("mat_altezza"))}</span><span class="campo"><input data-m="altezza" maxlength="12" inputmode="decimal" value="${esc(m.altezza || "")}"></span></label>
-      <label class="eh-campo s2"><span class="et">${esc(t("mat_unita"))}</span>
-        <button class="tendina" data-campo="unita-${esc(id)}" data-m="unita" data-v="${esc(m.unita || "cm")}"><span class="va">${esc(m.unita || "cm")}</span>${ic("giu")}</button></label>
-      <label class="eh-campo s3"><span class="et">${esc(t("mat_descrizione"))}</span><span class="campo eh-area"><textarea data-m="descrizione" maxlength="600">${esc(m.descrizione || "")}</textarea></span></label>
-      <label class="eh-campo s3"><span class="et">${esc(t("mat_specifiche"))}</span><span class="campo eh-area"><textarea data-m="specifiche" maxlength="600">${esc(m.specifiche || "")}</textarea></span></label>
-    </div>
-    <div class="eh-allegati" data-allegati="${esc(id)}">${allegati}</div>
-    ${ST.richiesta.id ? `<div class="eh-azioni"><button class="pul medio" data-allega="${esc(id)}">${ic("carica")}<span>${esc(t("mat_allega"))}</span></button></div>` : ""}
-  </div>
+  const id = m.id || "m" + Math.random().toString(36).slice(2, 9), tipo = TIPI.includes(m.tipo) ? m.tipo : "stand";
+  const nascosti = ["scadenza", "larghezza", "altezza", "unita", "descrizione", "specifiche"]
+    .map((k) => `<input type="hidden" data-m="${k}" value="${esc(m[k] || (k === "unita" ? "cm" : ""))}">`).join("") + `<input type="hidden" data-m="tipo" value="${esc(tipo)}">`;
+  const misure = MISURE_TIPI.includes(tipo) ? (latoMat(m) ? `<span class="eh-dato">${ic("righello")}${esc(latoMat(m))}</span>`
+    : `<span class="eh-dato tenue">${ic("righello")}${esc(t("pr_misure_mkt"))}</span>`) : "";
+  const quando = m.scadenza ? `<span class="eh-dato">${ic("scadenza")}${esc(t("pr_entro", { data: dataLunga(m.scadenza) }))}</span>`
+    : `<span class="eh-dato manca">${ic("scadenza")}${esc(t("pr_manca_data"))}</span>`;
+  const modifica = !ST.richiesta.bloccata && ST.richiesta.materiali_aperti !== false;
+  return `<div class="eh-mat-gruppo"><div class="eh-mat eh-mat-breve" data-mat="${esc(id)}">${nascosti}
+    <div class="eh-mat-testa"><span class="tessera l-acc">${ic("t_" + tipo)}</span>
+      <div class="eh-mat-tit"><b>${esc(t("tipo_" + tipo))}</b><span class="${m.descrizione ? "" : "manca"}">${esc(m.descrizione || t("pr_manca_descr"))}</span></div>
+      ${modifica ? `<button class="pul medio" data-modifica-mat="${esc(id)}">${ic("matita")}<span>${esc(t("pr_modifica"))}</span></button>` : ""}
+      ${modifica && !conLavoro(id) ? `<button class="pul medio eh-solo-icona" data-togli="${esc(id)}" data-tip="${esc(t("pr_togli_tip"))}">${ic("cestino")}</button>` : ""}</div>
+    <div class="eh-mat-corpo">
+      <div data-fase="${esc(id)}">${faseMatHTML(id)}</div>
+      <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${((ST.richiesta.fasi || {})[id] || {}).nota === "info" ? "" : "hidden"}>
+        <span class="campo eh-area"><textarea data-risposta-testo="${esc(id)}" maxlength="4000" placeholder="${esc(t("info_segnaposto"))}"></textarea></span>
+        <button class="pul principale medio" data-rispondi="${esc(id)}">${ic("invia")}<span>${esc(t("info_rispondi"))}</span></button></div>
+      <div class="eh-dati">${misure}${quando}</div>
+      <div class="eh-allegati" data-allegati="${esc(id)}">${ST.richiesta.id ? listaFile("materiale", id) : ""}</div>
+      ${ST.richiesta.id ? `<div class="eh-azioni"><button class="pul medio" data-allega="${esc(id)}">${ic("carica")}<span>${esc(t("pr_allega"))}</span></button></div>` : ""}
+    </div></div>
   <div class="eh-consegne" data-versioni="${esc(id)}">${versioniHTML(id)}</div></div>`;
 }
+
+// (utente 2026-12-01) la PROCEDURA A PASSI per aggiungere o cambiare un materiale: 1) cosa ti serve (tessere grandi con
+// icona e una riga che le spiega), 2) descrivilo con parole tue e, se le sai, le misure, 3) per quando (3, 2 o 1
+// settimana prima della fiera, o un giorno). Restituisce il materiale, o null se si annulla.
+function procedura(m0) {
+  const f = (ST.richiesta && ST.richiesta.dati && ST.richiesta.dati.fiera) || leggiModulo().fiera || {}, inizio = f.inizio;
+  const m = Object.assign({ tipo: "", descrizione: "", larghezza: "", altezza: "", unita: "cm", scadenza: "", specifiche: "" }, m0 || {});
+  let passo = m0 ? 2 : 1, nonSo = m0 ? !(m.larghezza || m.altezza) : false;
+  const prima = (gg) => { if (!inizio) return ""; const d = new Date(inizio + "T12:00:00"); d.setDate(d.getDate() - gg); return isoDi(d); };
+  const d = $("#dialogo");
+  nascondiSuggerimento();
+  return new Promise((fine) => {
+    const disegna = () => {
+      const punti = [t("pr_p1"), t("pr_p2"), t("pr_p3")].map((x, i) => `<span class="${i + 1 === passo ? "ora" : i + 1 < passo ? "fatto" : ""}"><i>${i + 1 < passo ? ic("ok") : i + 1}</i>${esc(x)}</span>`).join("<em></em>");
+      let corpo = "";
+      if (passo === 1) corpo = `<h4>${esc(t("pr_cosa"))}</h4><p class="eh-aiuto">${esc(t("pr_cosa_aiuto"))}</p>
+        <div class="eh-tipi">${TIPI.map((k) => `<button class="eh-tipo${k === m.tipo ? " scelto" : ""}" data-tipo-scegli="${k}"><span class="tessera l-acc">${ic("t_" + k)}</span><b>${esc(t("tipo_" + k))}</b><span>${esc(t("tsub_" + k))}</span></button>`).join("")}</div>`;
+      if (passo === 2) corpo = `<div class="eh-tipo-scelto"><span class="tessera l-acc">${ic("t_" + m.tipo)}</span><b>${esc(t("tipo_" + m.tipo))}</b><button class="eh-link" data-p-vai="1">${esc(t("pr_cambia"))}</button></div>
+        <h4>${esc(t("pr_descr"))}</h4><p class="eh-aiuto">${esc(t("pr_descr_aiuto"))}</p>
+        <span class="campo eh-area grande"><textarea id="pr-descr" maxlength="600" placeholder="${esc(t("tes_" + m.tipo))}">${esc(m.descrizione)}</textarea></span>
+        ${MISURE_TIPI.includes(m.tipo) ? `<h4 class="due">${esc(t("pr_misure"))}</h4>
+        <div class="eh-misure${nonSo ? " spente" : ""}"><span class="campo"><input id="pr-l" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_larghezza"))}" value="${esc(m.larghezza)}"></span><span class="per">×</span>
+          <span class="campo"><input id="pr-a" inputmode="decimal" maxlength="12" placeholder="${esc(t("pr_altezza"))}" value="${esc(m.altezza)}"></span>
+          <span class="eh-unita">${["cm", "mm", "m"].map((u) => `<button class="${u === m.unita ? "scelta" : ""}" data-p-unita="${u}">${u}</button>`).join("")}</span></div>
+        <label class="eh-spunta"><input type="checkbox" id="pr-nonso" ${nonSo ? "checked" : ""}><span>${esc(t("pr_non_so"))}</span></label>` : ""}`;
+      if (passo === 3) {
+        const scelte = inizio ? [[21, "pr_sett3"], [14, "pr_sett2"], [7, "pr_sett1"]].map(([gg, et]) => { const v = prima(gg);
+          return `<button class="eh-quando${m.scadenza === v ? " scelto" : ""}" data-p-data="${v}"><b>${esc(t(et))}</b><span>${esc(dataLunga(v))}</span></button>`; }).join("") : "";
+        corpo = `<h4>${esc(t("pr_quando"))}</h4><p class="eh-aiuto">${inizio ? esc(t("pr_inizia", { data: dataLunga(inizio) })) + " " : ""}${esc(t("pr_tempo"))}</p>
+          ${scelte ? `<div class="eh-quandi">${scelte}</div>` : ""}
+          <div class="eh-altra-data"><span>${esc(t("pr_altro_giorno"))}</span><span class="campo"><input id="pr-data" type="date" value="${esc(m.scadenza)}"></span></div>`;
+      }
+      d.className = "largo eh-procedura";
+      d.innerHTML = `<div class="eh-pr-testa"><h3>${esc(t(m0 ? "pr_titolo_mod" : "pr_titolo_nuovo"))}</h3><div class="eh-passi">${punti}</div></div>
+        <div class="eh-pr-corpo">${corpo}</div>
+        <div class="d-pulsanti">${passo > 1 ? `<button class="pul" data-p-vai="${passo - 1}">${ic("indietro")}<span>${esc(t("pr_indietro"))}</span></button>` : `<button class="pul" data-p-chiudi>${ic("chiudi")}<span>${esc(t("annulla"))}</span></button>`}
+          ${passo === 2 ? `<button class="pul principale" data-p-vai="3">${ic("avanti")}<span>${esc(t("pr_avanti"))}</span></button>` : passo === 3 ? `<button class="pul principale" data-p-fine>${ic("ok")}<span>${esc(t(m0 ? "pr_salva" : "pr_aggiungi"))}</span></button>` : ""}</div>`;
+      const ta = $("#pr-descr", d); if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    };
+    const leggi = () => {
+      const v = (sel) => { const el = $(sel, d); return el ? el.value.trim() : null; };
+      if (v("#pr-descr") !== null) m.descrizione = v("#pr-descr");
+      if (v("#pr-l") !== null) { m.larghezza = nonSo ? "" : v("#pr-l"); m.altezza = nonSo ? "" : v("#pr-a"); }
+      if (v("#pr-data")) m.scadenza = v("#pr-data");
+    };
+    const chiudi = (r) => { $("#velo").hidden = true; d.className = ""; d.onclick = null; d.onchange = null; document.removeEventListener("keydown", tasti, true); fine(r); };
+    const tasti = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); chiudi(null); } };
+    document.addEventListener("keydown", tasti, true);
+    d.onclick = (e) => {
+      const el = e.target;
+      const tp = el.closest("[data-tipo-scegli]"); if (tp) { m.tipo = tp.dataset.tipoScegli; if (!MISURE_TIPI.includes(m.tipo)) { m.larghezza = ""; m.altezza = ""; } passo = 2; disegna(); return; }
+      const va = el.closest("[data-p-vai]"); if (va) { leggi(); passo = +va.dataset.pVai; disegna(); return; }
+      const un = el.closest("[data-p-unita]"); if (un) { leggi(); m.unita = un.dataset.pUnita; disegna(); return; }
+      const dt = el.closest("[data-p-data]"); if (dt) { m.scadenza = dt.dataset.pData; disegna(); return; }
+      if (el.closest("[data-p-chiudi]")) { chiudi(null); return; }
+      if (el.closest("[data-p-fine]")) { leggi(); chiudi(m); }
+    };
+    d.onchange = (e) => {
+      if (e.target.id === "pr-nonso") { leggi(); nonSo = e.target.checked; if (nonSo) { m.larghezza = ""; m.altezza = ""; } disegna(); }
+      if (e.target.id === "pr-data") { m.scadenza = e.target.value; disegna(); }
+    };
+    disegna();
+    _mostraDialogo(d);
+  });
+}
+// dopo la procedura (o "Togli") la richiesta si SALVA da sola: per il commerciale "Aggiungi" vuol dire fatto
+async function materialeFatto() { aggiornaLato(); if (ST.richiesta && ST.richiesta.id && !ST.invio) await salva(); }
 
 // (utente 2026-11-30) la FASE del materiale e a chi tocca (dal motore), le domande del marketing e le risposte. La
 // casella per rispondere sta fuori da qui (data-rispondi-box): si nasconde o si mostra senza perdere il testo scritto.
@@ -544,8 +617,8 @@ async function cambiaIscrizione(esito) {
 function materialiSezioneHTML(d) {
   const r = ST.richiesta, aperti = !!(r && r.materiali_aperti);
   const avviso = aperti || (r && r.bloccata) ? "" : `<div class="avviso l-warn" style="margin-bottom:12px"><div class="testo">${esc(t(r && r.iscrizione === "attesa" && r.fase === "attiva" ? "mat_chiusi_attesa" : "mat_chiusi_proposta"))}</div></div>`;
-  return `${avviso}<div id="materiali">${d.materiali.length ? d.materiali.map(materialeHTML).join("") : aperti ? `<div class="vuoto-riga" id="mat-vuoto">${esc(t("mat_vuoto"))}</div>` : ""}</div>
-    ${aperti ? `<div class="eh-azioni"><button class="pul" id="b-materiale">${ic("aggiungi")}<span>${esc(t("mat_aggiungi"))}</span></button></div>` : ""}`;
+  return `${avviso}<div id="materiali">${d.materiali.length ? d.materiali.map(materialeHTML).join("") : aperti ? `<div class="vuoto-riga" id="mat-vuoto">${esc(t("pr_vuoto"))}</div>` : ""}</div>
+    ${aperti && !(r && r.bloccata) ? `<div class="eh-azioni"><button class="pul principale" id="b-materiale">${ic("aggiungi")}<span>${esc(t("pr_bottone"))}</span></button></div>` : ""}`;
 }
 // (2026-11-30) i PANNELLI dello stand: le superfici delle grafiche con le misure. Le scrive il commerciale o arrivano
 // dai documenti letti (segnate "dal documento" finché non si cambiano)
@@ -1757,12 +1830,33 @@ function lega() {
     const ap = el.closest("[data-approva]"); if (ap) { rispondiVersione(ap.dataset.approva, +ap.dataset.ver, "approvata"); return; }
     const mo = el.closest("[data-modifiche]"); if (mo) { rispondiVersione(mo.dataset.modifiche, +mo.dataset.ver, "modifiche"); return; }
     if (el.closest("#b-materiale")) {
-      const box = $("#materiali"); if ($("#mat-vuoto")) $("#mat-vuoto").remove();
-      box.insertAdjacentHTML("beforeend", materialeHTML({ tipo: "stand", unita: "cm" }));
-      aggiornaLato(); return;
+      procedura(null).then((m) => {
+        if (!m || !$("#materiali")) return;
+        if ($("#mat-vuoto")) $("#mat-vuoto").remove();
+        $("#materiali").insertAdjacentHTML("beforeend", materialeHTML(m));
+        materialeFatto();
+      });
+      return;
+    }
+    const mod = el.closest("[data-modifica-mat]");
+    if (mod) {
+      const id = mod.dataset.modificaMat, m0 = leggiModulo().materiali.find((x) => x.id === id);
+      procedura(m0).then((m) => {
+        const g = m && $(`.eh-mat[data-mat="${CSS.escape(id)}"]`); if (!g) return;
+        g.closest(".eh-mat-gruppo").outerHTML = materialeHTML(Object.assign(m, { id }));
+        materialeFatto();
+      });
+      return;
     }
     const togli = el.closest("[data-togli]");
-    if (togli) { const m = togli.closest(".eh-mat-gruppo"); if (m) m.remove(); aggiornaLato(); return; }
+    if (togli) {
+      domanda(t("pr_togli_titolo"), t("pr_togli_testo"), t("pr_togli_si")).then((si) => {
+        if (!si) return; const m = togli.closest(".eh-mat-gruppo"); if (m) m.remove();
+        if (!$$("#materiali .eh-mat").length && $("#materiali")) $("#materiali").innerHTML = `<div class="vuoto-riga" id="mat-vuoto">${esc(t("pr_vuoto"))}</div>`;
+        materialeFatto();
+      });
+      return;
+    }
     // (2026-11-30) lista d'attesa, risposte al marketing, pannelli dello stand
     const sm = el.closest("#p-richiesta [data-stato-mat]");
     if (sm) {
