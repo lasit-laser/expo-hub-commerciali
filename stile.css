@@ -374,3 +374,13 @@ html.scuro .eh-pop { background: linear-gradient(180deg, #1B355C 0%, #142A4C 100
 
 /* (utente 2026-12-01) il bagliore del punto raggiunto: blu scuro che sfuma nell'azzurro (non giallino) */
 @keyframes eh-lampeggia { 0% { box-shadow: 0 0 0 0 #103A7200; } 18% { box-shadow: 0 0 0 4px #103A72CC; } 55% { box-shadow: 0 0 0 7px #4FA8F266; } 100% { box-shadow: 0 0 0 10px #8EC5FF00; } }
+
+/* (utente 2026-12-01) i colori della checklist con quelli del pannello: VIOLA (quello del calendario) per le voci da fare
+   al posto del marroncino, AZZURRO più scuro al posto del giallino (barra e passaggio del mouse) */
+.eh-check .spunta { border-color: #8A6BE8; }
+.eh-check > i { color: #8A6BE8; }
+.eh-check:not(.fatto):hover { background: #D3E7FA; }
+.eh-check-barra { background: #D3E7FA; }
+html.scuro .eh-check .spunta { background: transparent; border-color: #B49BFF; }
+html.scuro .eh-check > i { color: #B49BFF; }
+html.scuro .eh-check:not(.fatto):hover, html.scuro .eh-check-barra { background: #24446F; }
