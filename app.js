@@ -910,7 +910,7 @@ function disegnaRichiesta(d) {
       <div class="colonna">
         <div id="crm-vista" hidden></div>
         <section class="scheda">${testa({ icona: "calendario", titolo: t("sez_fiera") })}
-          <div class="corpo"><div id="crm-trovata">${crmStriscia()}</div><div class="eh-campi">
+          <div class="corpo"><div id="crm-trovata">${crmStriscia()}</div><div id="persone-fiera" class="eh-persone-fiera"></div><div class="eh-campi">
             ${campo("fiera.nome", t("c_nome"), f.nome, { s: "s4" })}
             ${campo("fiera.edizione", t("c_edizione"), f.edizione, { s: "s2" })}
             ${campo("fiera.citta", t("c_citta"), f.citta, { s: "s3" })}
@@ -1490,6 +1490,8 @@ function aggiornaLato() {
   const bloccata = !nuova && (bocciata || !!r.bloccata), nonAmmessi = !nuova && r.motivo_archivio === "non_ammessi";
   $$("#p-richiesta .eh-colonne > .colonna:first-child > .scheda").forEach((s) => { s.inert = bloccata; s.classList.toggle("eh-spento", bloccata); });
   if ($("#crm-trovata")) morph($("#crm-trovata"), crmStriscia());
+  // (utente 2026-12-02) responsabile e partecipanti nella scheda della fiera al centro (come nel pannello), non nello stato
+  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? "" : righePersone(r.persone));
   if ($("#cartelle")) morph($("#cartelle"), cartelleHTML());          // il percorso arriva quando il pannello le ha create
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
@@ -1504,7 +1506,6 @@ function aggiornaLato() {
       ${nonAmmessi ? `<div class="avviso l-ko"><div class="testo">${esc(t("non_ammessi_bloccata"))}</div></div>` : ""}
       ${!nuova && r.fase === "attiva" && r.iscrizione === "attesa" ? `<div class="avviso l-warn"><div class="testo">${esc(t("attesa_testo"))}</div></div>` : ""}
       ${!nuova && r.motivo_archivio === "conclusa" ? `<div class="avviso l-acc"><div class="testo">${esc(t("conclusa_testo"))}</div></div>` : ""}
-      ${righePersone(r.persone)}
       <div class="eh-check-box">${checklistHTML(d)}</div>
       ${bloccata ? "" : `<button class="pul principale${ST.invio ? " occupato" : ""}" id="b-salva" ${ST.invio || (!nuova && !sporco) ? "disabled" : ""}>${ic(nuova ? "invia" : "salva")}<span>${esc(ST.invio ? t("salvataggio") : nuova ? t("invia") : t("salva"))}</span></button>
       ${nuova ? "" : `<div class="eh-salvato${sporco ? " da-salvare" : ""}">${esc(sporco ? t("non_salvate") : t("salvate"))}</div>`}`}

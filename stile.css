@@ -543,3 +543,8 @@ html .eh-check.fatto .spunta, html.scuro .eh-check.fatto .spunta { border-color:
 /* (utente 2026-12-02) avviso SENZA titolo: il testo al centro della sua fascia (il margine di 6 sopra serve solo
    sotto il titolo in grassetto; senza titolo spingeva il testo in basso: 18 sopra, 12 sotto) */
 .avviso > .testo:first-child { margin-top: 0; }
+
+/* (utente 2026-12-02) responsabile e partecipanti in cima alla scheda della fiera */
+.eh-persone-fiera { display: flex; flex-direction: column; gap: 6px; }
+.eh-persone-fiera:not(:empty) { margin-bottom: 14px; }
+.eh-persone-fiera .eh-riga { font-size: 12.5px; }
