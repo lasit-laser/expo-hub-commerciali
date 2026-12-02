@@ -539,3 +539,7 @@ html.scuro .eh-dato.manca { background: var(--c-fondo_warn); }
    la spunta scura, perché bianca su un verde così chiaro non si leggeva */
 .eh-check-barra span { background: #7FDCC0 !important; }
 html .eh-check.fatto .spunta, html.scuro .eh-check.fatto .spunta { border-color: #7FDCC0; background: #7FDCC0; color: #0C4A38; }
+
+/* (utente 2026-12-02) avviso SENZA titolo: il testo al centro della sua fascia (il margine di 6 sopra serve solo
+   sotto il titolo in grassetto; senza titolo spingeva il testo in basso: 18 sopra, 12 sotto) */
+.avviso > .testo:first-child { margin-top: 0; }
