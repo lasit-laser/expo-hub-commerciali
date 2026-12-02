@@ -34,6 +34,8 @@ const SVG_ICONE = {
   stand: '<path d="M3 9l9-5 9 5v10l-9 2-9-2z"/><path d="M12 4v17"/>',
   letto: '<path d="M12 3.5l1.9 5 5 1.9-5 1.9-1.9 5-1.9-5-5-1.9 5-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',
   // fiere condivise (2026-11-27): chi partecipa, ed esci dalla fiera
+  mondo: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.5 5.2 3.5 8.5s-1.2 6.1-3.5 8.5c-2.3-2.4-3.5-5.2-3.5-8.5s1.2-6.1 3.5-8.5z"/>',
+  filtro: '<path d="M4 5h16l-6.2 7.4V19l-3.6-1.8v-4.8z"/>',
   gruppo: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M17.8 15.3c1.9.7 3.2 2.3 3.7 4.7"/>',
   esci: '<path d="M13 4H5v16h8"/><path d="M10 12h10M16 8l4 4-4 4"/>',
   installa: '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15.5V20h15v-4.5"/>',

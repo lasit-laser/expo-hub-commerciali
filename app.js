@@ -225,7 +225,7 @@ function disegnaElenco() {
   if (ST.io) ST._mieIds = new Set(tutteTutte.map((x) => x.id));     // (debug 2026-12-02) solo coi dati veri
   if (!ST.cassettoScelto && tutteTutte.length && !tutteTutte.some((x) => cassettoDi(x) === (ST.cassetto || "attive")))
     ST.cassetto = ["attive", "proposte", "archiviate"].find((c) => tutteTutte.some((x) => cassettoDi(x) === c));
-  const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto);
+  const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto && passaPS(x));
   // (2026-11-30) "Tocca a te": le fiere dove il marketing aspetta qualcosa da te (informazioni, misure, una bozza da rivedere)
   const passa = (x, f) => !f || (f === "tocca" ? lavoroDi(x).commerciale > 0 : f === "da_completare" ? (x.manca || []).length > 0 : true);
   const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -261,14 +261,15 @@ function disegnaElenco() {
   // barra in alto (disegnaBarra), sotto il titolo resta la riga vuota della frase come prima
   // (2026-11-30) Proposte | Attive | Archiviate, accanto a "Nuova richiesta"; le proposte col loro numero
   // (utente 2026-12-02) il numero su TUTTE e tre le voci (prima solo su Proposte): si vede dove sono le fiere
-  const nIn = (c) => { const n = tutteTutte.filter((x) => cassettoDi(x) === c).length; return n ? ` · ${n}` : ""; };
-  const tt = (ST.io && ST.io.tutte) || [], nT = (c) => { const n = tt.filter((x) => cassettoDi(x) === c).length; return n ? ` · ${n}` : ""; };
+  const nIn = (c) => { const n = tutteTutte.filter((x) => cassettoDi(x) === c && passaPS(x)).length; return n ? ` · ${n}` : ""; };
+  const tt = (ST.io && ST.io.tutte) || [], nT = (c) => { const n = tt.filter((x) => cassettoDi(x) === c && passaPS(x)).length; return n ? ` · ${n}` : ""; };
   const cassetti = ST.io && ST.vista === "mie" ? interruttoreHTML("cassetto", [t("sotto_proposte") + nIn("proposte"), t("sotto_attive") + nIn("attive"), t("sotto_archiviate") + nIn("archiviate")],
     CASSETTI.indexOf(cassetto), { tre: true })
     : ST.io && tutteLe && direzione() ? interruttoreHTML("cassettot", [t("sotto_proposte") + nT("proposte"), t("sotto_attive") + nT("attive"), t("sotto_archiviate") + nT("archiviate")],
       CASSETTI.indexOf(ST.cassettoT || "attive"), { tre: true }) : "";
   const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
-  const selettore = `<div class="frase"> </div>`;
+  // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
+  const selettore = ST.io && direzione() && !cal ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
   const titolo = t(cal ? "titolo_calendario" : tutteLe ? "titolo_tutte" : "titolo_elenco");
   const accanto = cal ? `<div class="eh-filtri">${legendaCal()}</div>` : !tutteLe && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
   // nessuna fiera del tutto: la scheda di benvenuto; nessuna in QUESTO cassetto: una riga
@@ -276,7 +277,7 @@ function disegnaElenco() {
   const testa_ = `<div class="intestazione"><div class="titoli"><div class="occhiello">${esc(t("occhiello_elenco"))}</div>
       <div class="eh-titolo-riga"><h1>${esc(titolo)}</h1>${accanto}${nuovaR}</div>${selettore}</div></div>`;
   morph($("#p-elenco"), `<div class="eh-contenuto">${testa_}
-    ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
+    ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro || (filtriPSAttivi() && tutteTutte.length) ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
 }
 const VISTE = ["mie", "tutte", "calendario"];
 // (utente 2026-12-02) DIREZIONE (Candida Colonna, AD; `ruolo` del commerciale = "direzione"): in "Tutte le fiere" TUTTE
@@ -285,6 +286,49 @@ const VISTE = ["mie", "tutte", "calendario"];
 // boccia le proposte e cambia il responsabile (azioni `approvazione` e `responsabile` del motore). Parte da Tutte le fiere.
 const direzione = () => !!(ST.io && ST.io.commerciale && ST.io.commerciale.ruolo === "direzione");
 function vistaDirezione() { if (direzione() && !ST._vistaDir) { ST._vistaDir = true; if (ST.vista === "mie") ST.vista = "tutte"; } }
+// (utente 2026-12-02) i FILTRI Paese e Settore della direzione, come nel pannello del marketing: in Le mie fiere e Tutte
+// le fiere, sotto il titolo. Più valori nello stesso filtro = uno QUALSIASI, i due filtri insieme = TUTTI E DUE; valgono
+// anche per i numeri di Proposte / Attive / Archiviate; ricordati in questo browser. Il settore lo sceglie il marketing.
+const VUOTO_PS = "-", FILTRI_PS_LS = "expohub_filtri_ps";
+const paesePS = (x) => String(x.paese || "").trim() || VUOTO_PS;
+const settorePS = (x) => String(x.settore || "").trim() || VUOTO_PS;
+function filtriPS() {
+  if (!ST.filtriPS) {
+    try { const v = JSON.parse(localStorage.getItem(FILTRI_PS_LS) || "{}"); ST.filtriPS = { paese: v.paese || [], settore: v.settore || [] }; }
+    catch (e) { ST.filtriPS = { paese: [], settore: [] }; }
+  }
+  return ST.filtriPS;
+}
+function salvaFPS() { try { localStorage.setItem(FILTRI_PS_LS, JSON.stringify(ST.filtriPS)); } catch (e) { /* solo comodità */ } }
+const filtriPSAttivi = () => direzione() && (filtriPS().paese.length > 0 || filtriPS().settore.length > 0);
+function passaPS(x) {
+  if (!direzione()) return true;
+  const ps = filtriPS();
+  return (!ps.paese.length || ps.paese.includes(paesePS(x))) && (!ps.settore.length || ps.settore.includes(settorePS(x)));
+}
+const nomePS = (k, v) => (v === VUOTO_PS ? t(k === "paese" ? "fps_senza_paese" : "fps_senza_settore") : v);
+// i due pulsanti: "Paese" se non c'è niente di scelto, il valore se è uno, "Paese · 2" se sono di più; la crocetta li toglie
+function filtriPSHTML() {
+  const ps = filtriPS();
+  const pul = (k) => {
+    const et = t("fps_" + k), sc = ps[k], testo = !sc.length ? et : sc.length === 1 ? nomePS(k, sc[0]) : `${et} · ${sc.length}`;
+    const tip = sc.length ? sc.map((v) => nomePS(k, v)).join(", ") : t("fps_tip", { cosa: et.toLowerCase() });
+    return `<button class="pul medio eh-fps${sc.length ? " filtrato" : ""}" data-campo="fps-${k}" data-fps="${k}" data-tip="${esc(tip)}">${ic(k === "paese" ? "mondo" : "filtro")}<span>${esc(testo)}</span>${ic("giu")}</button>`;
+  };
+  const via = ps.paese.length || ps.settore.length ? `<button class="pul medio eh-fps-via" data-fps-via="1" data-tip="${esc(t("fps_via"))}">${ic("chiudi")}</button>` : "";
+  return `<div class="eh-fps-riga">${pul("paese")}${pul("settore")}${via}</div>`;
+}
+// le scelte: i valori di TUTTE le fiere della vista (anche degli altri cassetti), col numero di quelle del cassetto
+// scelto che passano l'ALTRO filtro
+function scelteFPS(k) {
+  const ps = filtriPS(), altro = k === "paese" ? "settore" : "paese", di = k === "paese" ? paesePS : settorePS, diAltro = k === "paese" ? settorePS : paesePS;
+  const tutteLe = ST.vista === "tutte", fonte = ((ST.io && (tutteLe ? ST.io.tutte : ST.io.richieste)) || []);
+  const cass = tutteLe ? ST.cassettoT || "attive" : ST.cassetto || "attive";
+  const valori = [...new Set(fonte.map(di).concat(ps[k]))].sort((a, b) => (a === VUOTO_PS) - (b === VUOTO_PS) || a.localeCompare(b, "it"));
+  const qui = fonte.filter((x) => cassettoDi(x) === cass && (!ps[altro].length || ps[altro].includes(diAltro(x))));
+  return valori.map((v) => { const n = qui.filter((x) => di(x) === v).length;
+    return [v, `${nomePS(k, v)} · ${n === 1 ? t("fps_1") : t("fps_n", { n })}`, ps[k].includes(v)]; });
+}
 const TITOLI_VISTE = { mie: "titolo_elenco", tutte: "titolo_tutte", calendario: "titolo_calendario" };
 
 /* ---------------------------------------------------------------------------------------- calendario */
@@ -436,8 +480,8 @@ function righePersone(persone, senza) {
 function carteTutte() {
   // (2026-12-02) la direzione: tutte le fiere, divise come le sue (Proposte / Attive / Archiviate); clic sulla scheda = entra
   const dir = direzione(), cass = ST.cassettoT || "attive";
-  const tutte = ((ST.io && ST.io.tutte) || []).filter((x) => !dir || cassettoDi(x) === cass);
-  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(dir ? "vuoto_" + cass : "tutte_vuoto"))}</div>`;
+  const tutte = ((ST.io && ST.io.tutte) || []).filter((x) => !dir || (cassettoDi(x) === cass && passaPS(x)));
+  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(dir ? (filtriPSAttivi() ? "filtro_nessuna" : "vuoto_" + cass) : "tutte_vuoto"))}</div>`;
   return tutte.map((x) => {
     const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
     return `<article class="scheda eh-carta${x.tua || dir ? "" : " eh-ferma"}"${x.tua ? ` data-apri="${esc(x.id)}"` : dir ? ` data-entra-fiera="${esc(x.id)}"` : ""}>
@@ -2197,6 +2241,20 @@ function lega() {
     const pa = el.closest("[data-partecipa]"); if (pa) { partecipa(pa.dataset.partecipa, pa); return; }
     // (2026-12-02) DIREZIONE: scheda di Tutte le fiere, Proposte / Attive / Archiviate, decisione e responsabile
     const en = el.closest("[data-entra-fiera]"); if (en) { apriDaTutte(en.dataset.entraFiera); return; }
+    const fps = el.closest("#p-elenco [data-fps]");
+    if (fps) {
+      nascondiSuggerimento();
+      const k = fps.dataset.fps;
+      apriTendina(fps, { scelte: scelteFPS(k), multipla: true }, (v) => {
+        const sc = filtriPS()[k];
+        ST.filtriPS[k] = sc.includes(v) ? sc.filter((x) => x !== v) : sc.concat([v]);
+        salvaFPS(); disegnaElenco();
+      });
+      // più larga del pulsante: i nomi dei settori sono lunghi ("Industria generale e subfornitura")
+      const m = $("#menu"); if (m) m.style.width = `${Math.max(parseFloat(m.style.width) || 0, 290)}px`;
+      return;
+    }
+    if (el.closest("#p-elenco [data-fps-via]")) { nascondiSuggerimento(); ST.filtriPS = { paese: [], settore: [] }; salvaFPS(); disegnaElenco(); return; }
     const cst = el.closest('[data-int="cassettot"] button');
     if (cst) { const i = scegliInterruttore(cst.closest("[data-int]"), cst); if (i !== null) { ST.cassettoT = CASSETTI[i]; setTimeout(disegnaElenco, 180); } return; }
     const dap = el.closest("#p-richiesta [data-dir-approva]");

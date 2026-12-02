@@ -641,3 +641,13 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 .eh-isc-dx .pul > i:last-child:not(:first-child) { font-size: 10px; }
 /* una riga rossa (senza responsabile, motivo della bocciatura): .eh-riga copriva il colore di c-ko */
 .eh-riga.c-ko, .eh-riga.c-ko i { color: var(--c-ko); }
+
+/* (utente 2026-12-02) DIREZIONE: i filtri Paese e Settore sotto il titolo di Le mie fiere e Tutte le fiere (come nel
+   pannello del marketing: pulsanti medi, tendina a scelta multipla, crocetta per toglierli) */
+.intestazione .frase.eh-fps-frase { margin-top: 10px; line-height: normal; }
+.eh-fps-riga { display: flex; gap: 6px; }
+.eh-fps { width: 210px; justify-content: flex-start; gap: 7px; }
+.eh-fps > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eh-fps > i:last-child { margin-left: auto; font-size: 10px; }
+.eh-fps.filtrato { border-color: var(--c-accento); background: var(--c-fondo_acc); color: var(--c-blu_lasit); }
+.eh-fps-via { flex: none; width: 32px; padding: 0; }
