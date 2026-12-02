@@ -619,22 +619,30 @@ async function rispondiInfo(materiale) {
   if (ST._rispondo[materiale]) return;
   ST._rispondo[materiale] = true;
   const pul = $(`[data-rispondi="${CSS.escape(materiale)}"]`);
-  if (pul) { pul.disabled = true; pul.classList.add("occupato"); }
+  if (pul) { pul.disabled = true; pul.classList.add("occupato", "in-corso"); }
+  // (utente 2026-12-02) SUBITO sullo schermo, prima del motore: la risposta sotto la domanda e il campo vuoto
+  el.value = "";
+  const prima = (rq.fasi || {})[materiale] || {};
+  const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo: "risposta_info", materiale, testo, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() };
+  rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, { nota: "", tocca: "marketing", domanda: "" }) });
+  ST.inAttesa.push(locale);
+  ST.eventi = ST.eventi.concat([locale]);
+  aggiornaFile();
   try {
-    await chiama("risposta_info", { id: rq.id, materiale, testo, op: nuovoOp() });
-    el.value = "";
-    // subito sullo schermo (la rilettura può arrivare un attimo prima che il motore la veda: poi la corregge il controllo)
-    const prima = (rq.fasi || {})[materiale] || {};
-    rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, { nota: "", tocca: "marketing", domanda: "" }) });
-    ST.eventi = ST.eventi.concat([{ id: "locale-" + Date.now(), tipo: "risposta_info", materiale, testo, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() }]);
-    aggiornaFile();
+    try { await chiama("risposta_info", { id: rq.id, materiale, testo, op: nuovoOp() }); }
+    catch (e0) {                                       // il motore dice di no: si torna indietro e il testo torna nel campo
+      ST.inAttesa = ST.inAttesa.filter((x) => x !== locale);
+      if (ST.richiesta === rq) { rq.fasi = Object.assign({}, rq.fasi, { [materiale]: prima }); ST.eventi = ST.eventi.filter((x) => x !== locale); aggiornaFile(); }
+      const c = $(`[data-risposta-testo="${CSS.escape(materiale)}"]`); if (c && !c.value.trim()) c.value = testo;
+      throw e0;
+    }
     const j = await chiama("leggi", { id: rq.id });
     if (ST.richiesta === rq && j.eventi.some((e) => e.tipo === "risposta_info" && e.materiale === materiale && e.testo === testo)) {
       aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile();
     } else _rileggi = true;
     aggiornaElenco();
   } catch (e) { avvisaErrore(e); }
-  finally { ST._rispondo[materiale] = false; if (pul) { pul.disabled = false; pul.classList.remove("occupato"); } }
+  finally { ST._rispondo[materiale] = false; if (pul) { pul.disabled = false; pul.classList.remove("occupato", "in-corso"); } }
 }
 // (utente 2026-12-01) lo stato di un materiale scelto dal commerciale: subito sullo schermo, poi la rilettura dal motore
 const STATI_MAT = ["inviata", "in_lavorazione", "in_revisione", "approvata", "consegnata"];
@@ -664,10 +672,14 @@ function aggiornaStatoDa(r) {
     .forEach((k) => { if (r[k] !== undefined) ST.richiesta[k] = r[k]; });
 }
 // (2026-11-30) com'è finita la lista d'attesa, detto dal commerciale: iscritti (si chiedono i materiali) o non ammessi
-async function cambiaIscrizione(esito) {
+async function cambiaIscrizione(esito, pul) {
   const rq = ST.richiesta;
   if (!rq || !rq.id) return;
   if (esito === "non_ammessi" && !(await domanda(t("non_ammessi_titolo"), t("non_ammessi_testo"), t("non_ammessi_si")))) return;
+  // (utente 2026-12-02) la tendina mostra SUBITO la scelta, in corso finché il motore non conferma
+  const sp = pul && $("span", pul), primaV = pul && pul.dataset.v, primaT = sp && sp.textContent;
+  if (pul) { pul.dataset.v = esito; if (sp) sp.textContent = t("pill_" + esito); pul.classList.add("in-corso"); }
+  const indietro = () => { if (pul) { pul.dataset.v = primaV; if (sp) sp.textContent = primaT; pul.classList.remove("in-corso"); } };
   try {
     await chiama("iscrizione", { id: rq.id, esito, op: nuovoOp() });
     const j = await chiama("leggi", { id: rq.id });
@@ -677,7 +689,8 @@ async function cambiaIscrizione(esito) {
       aggiornaFile();
     }
     aggiornaElenco();
-  } catch (e) { avvisaErrore(e); }
+  } catch (e) { indietro(); avvisaErrore(e); }
+  finally { if (pul) pul.classList.remove("in-corso"); }
 }
 // la sezione dei materiali: chiusa (proposta, lista d'attesa) con l'avviso, o i materiali col pulsante per aggiungerli
 function materialiSezioneHTML(d) {
@@ -912,9 +925,16 @@ async function rispondiVersione(materiale, versione, esito) {
   const rq = ST.richiesta, id = rq && rq.id, chiave = id + "|" + materiale + "|" + versione;
   if (!id || (ST.rispondo || (ST.rispondo = new Set())).has(chiave)) return;
   ST.rispondo.add(chiave);
+  // (utente 2026-12-02) SUBITO sullo schermo: la versione risulta approvata / con modifiche chieste, i pulsanti spariscono
+  const locale = { id: "locale-" + Date.now(), richiesta: id, tipo: "revisione", materiale, versione, esito, testo, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() };
+  ST.inAttesa.push(locale);
+  ST.eventi = ST.eventi.concat([locale]);
+  aggiornaFile();
   try {
     try { await chiama("rispondi", { id, materiale, versione, esito, testo, op: nuovoOp() }); }
-    catch (e) { if (e.codice !== "risposta") throw e; }
+    catch (e) {
+      if (e.codice !== "risposta") { ST.inAttesa = ST.inAttesa.filter((x) => x !== locale); if (ST.richiesta === rq) { ST.eventi = ST.eventi.filter((x) => x !== locale); aggiornaFile(); } throw e; }
+    }
     try {
       const j = await chiama("leggi", { id });
       if (ST.richiesta === rq) { ST.eventi = conAttesa(id, j.eventi); rq.stato = j.richiesta.stato; rq.aggiornata = j.richiesta.aggiornata; aggiornaFile(); }
@@ -1408,8 +1428,13 @@ async function togliFile(rid, evento) {
   const e = ST.eventi.find((x) => x.id === evento);
   const nome = e ? (e.categoria === "transito" ? (CARTELLE[+e.materiale] || "") + " › " + e.file_nome : e.file_nome) : "";
   if (!(await domanda(t("togli_titolo"), t("togli_testo", { nome }), t("togli_si")))) return;
+  // (utente 2026-12-02) il file sparisce SUBITO dall'elenco; se il motore dice di no, torna
+  const via = ST.eventi.filter((x) => x.id === evento);
+  (ST.tolti = ST.tolti || new Set()).add(evento);
+  ST.eventi = ST.eventi.filter((x) => x.id !== evento); aggiornaFile();
   try {
-    await chiama("togli_file", { id: rid, evento, op: Math.random().toString(36).slice(2) });
+    try { await chiama("togli_file", { id: rid, evento, op: Math.random().toString(36).slice(2) }); }
+    catch (e0) { ST.tolti.delete(evento); if (ST.richiesta && ST.richiesta.id === rid) { ST.eventi = ST.eventi.concat(via); aggiornaFile(); } throw e0; }
     const j = await chiama("leggi", { id: rid });
     if (ST.richiesta && ST.richiesta.id === rid) { ST.eventi = conAttesa(rid, j.eventi); aggiornaFile(); }
   } catch (err) { avvisoBarra(err.message || t("err_rete")); }
@@ -1884,11 +1909,17 @@ async function commenta() {
 }
 // gli eventi arrivati dal motore + i commenti propri ancora in attesa (quelli che il motore ha già restituito escono)
 function conAttesa(id, eventi) {
-  const arrivato = (p) => eventi.some((e) => e.tipo === "commento" && e.chi === p.chi && e.testo === p.testo
+  // (2026-12-02) non solo i commenti: anche risposte e approvazioni mostrate SUBITO restano finché il motore non le ha
+  // (stesso tipo, chi, testo, materiale e versione); e un file appena eliminato non ricompare (ST.tolti)
+  const arrivato = (p) => eventi.some((e) => e.tipo === p.tipo && e.chi === p.chi && String(e.testo || "") === String(p.testo || "")
+    && (p.materiale === undefined || String(e.materiale) === String(p.materiale))
+    && (p.versione === undefined || Number(e.versione) === Number(p.versione))
     && Date.parse(e.quando) >= Date.parse(p.quando) - 300000);
   ST.inAttesa = ST.inAttesa.filter((p) => p.richiesta !== id || !arrivato(p));
   const resto = ST.inAttesa.filter((p) => p.richiesta === id);
-  return resto.length ? eventi.concat(resto) : eventi;
+  const tolti = ST.tolti || new Set();
+  const out = tolti.size ? eventi.filter((e) => !tolti.has(e.id)) : eventi;
+  return resto.length ? out.concat(resto) : out;
 }
 
 /* ---------------------------------------------------------------------------------------- eventi della pagina */
@@ -2005,7 +2036,7 @@ function lega() {
     const isc = el.closest("#p-richiesta [data-isc-tendina]");
     if (isc) {
       apriTendina(isc, { scelte: [["iscritta", t("pill_iscritta")], ["attesa", t("pill_attesa")], ["non_ammessi", t("pill_non_ammessi")]].map(([v, et]) => [v, et, v === isc.dataset.v]) },
-        (v) => { if (v !== isc.dataset.v) cambiaIscrizione(v); });
+        (v) => { if (v !== isc.dataset.v) cambiaIscrizione(v, isc); });
       return;
     }
     // (2026-11-30) il clic su una cartella: se dopo 2 secondi la pagina ha ancora il fuoco, Windows non sa aprire il

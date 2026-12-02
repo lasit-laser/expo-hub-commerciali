@@ -626,3 +626,7 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 .eh-mat-breve .eh-mat-corpo [data-fase] { display: flex; flex-direction: column; gap: 10px; }
 .eh-mat-breve .eh-mat-corpo [data-fase] > * { margin: 0; }
 .eh-mat-breve .eh-filo { gap: 6px; }
+
+/* (utente 2026-12-02) un'azione partita e in attesa del motore: si vede SUBITO (pulsa piano) e non accetta altri clic */
+@keyframes eh-attesa { 0%, 100% { opacity: .9; } 50% { opacity: .45; } }
+.in-corso { pointer-events: none !important; cursor: progress; animation: eh-attesa 1.1s ease-in-out infinite; }
