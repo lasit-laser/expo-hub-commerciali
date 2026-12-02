@@ -24,7 +24,18 @@ const nuovoOp = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toSt
 // Ora, se una chiamata non risponde entro `SOGLIA` (letture 4 s, scritture 8 s; di solito rispondono in 1,5-3 s), ne
 // parte SUBITO una seconda uguale in parallelo e vince la prima che risponde (le scritture hanno l'op: nessun doppione).
 const SOGLIA = { leggi_documenti: 600000 };
+// (debug 2026-12-02) le SCRITTURE in corso e quante ne sono partite: una rilettura partita prima di un clic (o durante
+// la sua scrittura) portava i dati di prima e li rimetteva sullo schermo (lo stato tornava indietro, la fiera eliminata
+// ricompariva, il modulo tornava ai dati di prima del salvataggio). controllaNovita la scarta e rilegge.
+const NON_SCRIVONO = ["io", "leggi", "firma", "crm_cerca", "crm_fiera", "leggi_documenti", "inizia_file"];
+let _scritture = 0, _inVolo = 0;
 async function chiama(azione, dati = {}) {
+  const scrive = !NON_SCRIVONO.includes(azione);
+  if (scrive) { _inVolo++; _scritture++; }
+  try { return await chiamaDavvero(azione, dati); }
+  finally { if (scrive) { _inVolo--; _scritture++; } }
+}
+async function chiamaDavvero(azione, dati) {
   const lettura = LETTURE.includes(azione);
   const corpo = JSON.stringify(Object.assign({ azione, chiave: ST.chiave }, lettura || dati.op ? {} : { op: nuovoOp() }, dati));
   const prove = TENTATIVI[azione] || 4, attesa = ATTESE[azione] || (lettura ? 15000 : 30000);
@@ -209,7 +220,7 @@ function disegnaElenco() {
     const arrivata = tutteTutte.find((x) => !ST._mieIds.has(x.id));
     if (arrivata) { ST.cassetto = cassettoDi(arrivata); ST.filtro = null; ST.cassettoScelto = false; }
   }
-  ST._mieIds = new Set(tutteTutte.map((x) => x.id));
+  if (ST.io) ST._mieIds = new Set(tutteTutte.map((x) => x.id));     // (debug 2026-12-02) solo coi dati veri
   if (!ST.cassettoScelto && tutteTutte.length && !tutteTutte.some((x) => cassettoDi(x) === (ST.cassetto || "attive")))
     ST.cassetto = ["attive", "proposte", "archiviate"].find((c) => tutteTutte.some((x) => cassettoDi(x) === c));
   const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto);
@@ -279,7 +290,9 @@ function legendaCal() {
 function fiereCal() {
   const mie = ((ST.io && ST.io.richieste) || []).filter((r) => !r.archiviata);
   const idMie = new Set(mie.map((r) => r.id));
-  const fiere = ST.soloMie ? mie : ((ST.io && ST.io.tutte) || []);
+  const tutte = (ST.io && ST.io.tutte) || [], idTutte = new Set(tutte.map((r) => r.id));
+  // (debug 2026-12-02) "Tutte" del motore sono solo le attive: le proprie proposte sparivano
+  const fiere = ST.soloMie ? mie : tutte.concat(mie.filter((r) => !idTutte.has(r.id)));
   return { mie, idMie, fiere };
 }
 // (utente 2026-12-01) i colori delle fiere che si accavallano: ognuna il suo, mai uguale a quello di una sovrapposta
@@ -589,7 +602,12 @@ function procedura(m0) {
   });
 }
 // dopo la procedura (o "Togli") la richiesta si SALVA da sola: per il commerciale "Aggiungi" vuol dire fatto
-async function materialeFatto() { aggiornaLato(); if (ST.richiesta && ST.richiesta.id && !ST.invio) await salva(); }
+async function materialeFatto() {
+  aggiornaLato();
+  if (!ST.richiesta || !ST.richiesta.id) return;
+  if (ST.invio) { ST.risalva = ST.richiesta; return; }       // (debug 2026-12-02) si salva appena finisce quello in corso
+  await salva();
+}
 
 // (utente 2026-11-30) la FASE del materiale e a chi tocca (dal motore), le domande del marketing e le risposte. La
 // casella per rispondere sta fuori da qui (data-rispondi-box): si nasconde o si mostra senza perdere il testo scritto.
@@ -636,10 +654,12 @@ async function rispondiInfo(materiale) {
       const c = $(`[data-risposta-testo="${CSS.escape(materiale)}"]`); if (c && !c.value.trim()) c.value = testo;
       throw e0;
     }
-    const j = await chiama("leggi", { id: rq.id });
-    if (ST.richiesta === rq && j.eventi.some((e) => e.tipo === "risposta_info" && e.materiale === materiale && e.testo === testo)) {
-      aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile();
-    } else _rileggi = true;
+    try {
+      const j = await chiama("leggi", { id: rq.id });
+      if (ST.richiesta === rq && j.eventi.some((e) => e.tipo === "risposta_info" && e.materiale === materiale && e.testo === testo)) {
+        aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile();
+      } else _rileggi = true;
+    } catch (e) { _rileggi = true; }                    // (debug 2026-12-02) la risposta è salvata: niente errore
     aggiornaElenco();
   } catch (e) { avvisaErrore(e); }
   finally { ST._rispondo[materiale] = false; if (pul) { pul.disabled = false; pul.classList.remove("occupato", "in-corso"); } }
@@ -649,6 +669,24 @@ const STATI_MAT = ["inviata", "in_lavorazione", "in_revisione", "approvata", "co
 async function cambiaStatoMat(materiale, stato) {
   const rq = ST.richiesta;
   if (!rq || !rq.id) return;
+  // (debug 2026-12-02) una scelta alla volta per materiale: due scelte rapide partivano insieme e poteva vincere la
+  // prima; ora la seconda aspetta e parte dopo (sempre l'ULTIMA). Lo schermo cambia subito comunque.
+  const k = rq.id + "|" + materiale;
+  ST._statiMat = ST._statiMat || {};
+  if (ST._statiMat[k]) {
+    ST._statiMat[k].poi = stato;
+    const p0 = (rq.fasi || {})[materiale] || {};
+    rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, p0, { stato, fase: stato }) }); aggiornaFile();
+    return;
+  }
+  ST._statiMat[k] = { poi: null };
+  try { await cambiaStatoMatUno(rq, materiale, stato); }
+  finally {
+    const poi = ST._statiMat[k] && ST._statiMat[k].poi; delete ST._statiMat[k];
+    if (poi && poi !== stato && ST.richiesta === rq) cambiaStatoMat(materiale, poi);
+  }
+}
+async function cambiaStatoMatUno(rq, materiale, stato) {
   const prima = (rq.fasi || {})[materiale] || {};
   const nota = prima.nota === "info" || prima.nota === "misure" ? prima.nota : "";
   const tocca = stato === "consegnata" ? "" : nota || stato === "in_revisione" ? "commerciale" : "marketing";
@@ -658,13 +696,17 @@ async function cambiaStatoMat(materiale, stato) {
   aggiornaFile();
   try {
     await chiama("stato_materiale", { id: rq.id, materiale, stato, op: nuovoOp() });
-    const j = await chiama("leggi", { id: rq.id });
-    if (ST.richiesta === rq) { aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile(); }
-    aggiornaElenco();
   } catch (e) {
     if (ST.richiesta === rq) { rq.fasi = Object.assign({}, rq.fasi, { [materiale]: prima }); ST.eventi = ST.eventi.filter((x) => x !== ev); aggiornaFile(); }
     avvisaErrore(e);
+    return;
   }
+  // (debug 2026-12-02) salvato: una rilettura che fallisce NON rimette lo stato di prima (lo rifà il controllo)
+  try {
+    const j = await chiama("leggi", { id: rq.id });
+    if (ST.richiesta === rq) { aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile(); }
+  } catch (e) { _rileggi = true; }
+  aggiornaElenco();
 }
 // lo stato della fiera e dei materiali dopo una rilettura (senza ridisegnare il modulo)
 function aggiornaStatoDa(r) {
@@ -675,22 +717,27 @@ function aggiornaStatoDa(r) {
 async function cambiaIscrizione(esito, pul) {
   const rq = ST.richiesta;
   if (!rq || !rq.id) return;
+  if (ST._iscrivo) return;                            // (debug 2026-12-02) una alla volta (la classe "in corso" la toglieva un ridisegno)
   if (esito === "non_ammessi" && !(await domanda(t("non_ammessi_titolo"), t("non_ammessi_testo"), t("non_ammessi_si")))) return;
+  ST._iscrivo = true;
   // (utente 2026-12-02) la tendina mostra SUBITO la scelta, in corso finché il motore non conferma
   const sp = pul && $("span", pul), primaV = pul && pul.dataset.v, primaT = sp && sp.textContent;
   if (pul) { pul.dataset.v = esito; if (sp) sp.textContent = t("pill_" + esito); pul.classList.add("in-corso"); }
   const indietro = () => { if (pul) { pul.dataset.v = primaV; if (sp) sp.textContent = primaT; pul.classList.remove("in-corso"); } };
   try {
-    await chiama("iscrizione", { id: rq.id, esito, op: nuovoOp() });
-    const j = await chiama("leggi", { id: rq.id });
-    if (ST.richiesta === rq) {
-      aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi);
-      if ($("#sez-materiali")) morph($("#sez-materiali"), materialiSezioneHTML(leggiModulo()));    // si aprono i materiali
-      aggiornaFile();
-    }
+    try { await chiama("iscrizione", { id: rq.id, esito, op: nuovoOp() }); }
+    catch (e) { indietro(); avvisaErrore(e); return; }
+    // (debug 2026-12-02) salvata: una rilettura che fallisce NON la rimette com'era (la rifà il controllo)
+    try {
+      const j = await chiama("leggi", { id: rq.id });
+      if (ST.richiesta === rq) {
+        aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi);
+        if ($("#sez-materiali")) morph($("#sez-materiali"), materialiSezioneHTML(leggiModulo()));    // si aprono i materiali
+        aggiornaFile();
+      }
+    } catch (e) { _rileggi = true; }
     aggiornaElenco();
-  } catch (e) { indietro(); avvisaErrore(e); }
-  finally { if (pul) pul.classList.remove("in-corso"); }
+  } finally { ST._iscrivo = false; if (pul) pul.classList.remove("in-corso"); }
 }
 // la sezione dei materiali: chiusa (proposta, lista d'attesa) con l'avviso, o i materiali col pulsante per aggiungerli
 function materialiSezioneHTML(d) {
@@ -754,15 +801,23 @@ function cosaEvento(e, materiali) {
 /* ---------------------------------------------------------------------------------------- la campanella */
 // (utente 2026-12-01) le novità di TUTTE le sue fiere in un posto: chi ha fatto cosa, dove e quando; le nuove col
 // pallino. Clic = si apre la fiera. "Segna tutte come lette" = come aprirle tutte.
-let _campanella = false;
+let _campanella = false, _cacheCamp = null;
 function vociCampanella() {
+  // (debug 2026-12-02) VELOCITÀ: si rifaceva a ogni tasto premuto (tutti gli eventi di tutte le fiere, ordinati, e
+  // visti() letto per ogni fiera); ora una volta sola finché non cambiano dati o "visti" (al massimo 1 s)
+  let vs = ""; try { vs = localStorage.getItem(VISTI_LS) || ""; } catch (e) { vs = ""; }
+  const c = _cacheCamp;
+  if (c && c.io === ST.io && c.det === ST.dettagli && c.vs === vs && c.l === LINGUA && Date.now() - c.t < 1000) return c.out;
+  let v = null; try { v = JSON.parse(vs || "null"); } catch (e) { v = null; }
   const out = [];
   ((ST.io && ST.io.richieste) || []).forEach((r) => {
     const d = (ST.dettagli || {})[r.id]; if (!d) return;
-    const da = (visti() || {})[r.id] || "", materiali = (d.richiesta.dati || {}).materiali || [];
+    const da = (v || {})[r.id] || "", materiali = (d.richiesta.dati || {}).materiali || [];
     (d.eventi || []).filter(daMarketing).forEach((e) => out.push({ e, r, nuova: String(e.quando) > da, cosa: cosaEvento(e, materiali) }));
   });
-  return out.sort((a, b) => String(b.e.quando).localeCompare(String(a.e.quando))).slice(0, 80);
+  const fatto = out.sort((a, b) => String(b.e.quando).localeCompare(String(a.e.quando))).slice(0, 80);
+  _cacheCamp = { io: ST.io, det: ST.dettagli, vs, l: LINGUA, t: Date.now(), out: fatto };
+  return fatto;
 }
 function campanellaHTML() {
   const n = vociCampanella().filter((v) => v.nuova).length;
@@ -802,6 +857,11 @@ async function apriDallaCampanella(id, ev) {
   // (utente 2026-12-01) poi al PUNTO della notifica: il commento, i documenti, il materiale, il campo cambiato
   if (e) setTimeout(() => vaiAllEvento(e), 450);
 }
+// (debug 2026-12-02) un campo nascosto (input hidden, sezione chiusa) non ha posizione: si scorre al suo riquadro
+function visibileDa(el) {
+  if (el && el.type !== "hidden" && el.getClientRects().length) return el;
+  return (el && el.closest(".eh-mat, .eh-campo, .scheda")) || $("#sez-materiali") || el;
+}
 function vaiAllEvento(e) {
   const p = $("#p-richiesta"), mat = e.materiale ? $(`.eh-mat[data-mat="${CSS.escape(String(e.materiale))}"]`, p) : null;
   let el = null;
@@ -817,6 +877,7 @@ function vaiAllEvento(e) {
   } else el = $("#pannello-stato", p);
   el = el || $(`.eh-evento[data-ev="${CSS.escape(e.id)}"]`, p) || $("#pannello-stato", p);
   if (!el) return;
+  el = visibileDa(el);
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   const box = el.closest(".eh-campo, .eh-mat, .eh-evento, .scheda") || el;
   box.classList.remove("eh-lampeggia"); void box.offsetWidth; box.classList.add("eh-lampeggia");
@@ -838,7 +899,8 @@ function salvaVisti(v) { try { localStorage.setItem(VISTI_LS, JSON.stringify(v))
 // novità = dal marketing o, nelle fiere condivise (2026-11-27), dagli altri commerciali. (utente 2026-12-01: "notifica
 // ogni cambiamento") TUTTO quello che fanno gli altri: commenti, documenti, dati, materiali, stati, versioni, risposte...
 const daMarketing = (e) => e.chi !== ((ST.io && ST.io.commerciale && ST.io.commerciale.nome) || "") && e.tipo !== "creata" && inCronologia(e);
-const ultimoEvento = (eventi) => (eventi || []).reduce((m, e) => (String(e.quando) > m ? String(e.quando) : m), "");
+// (debug 2026-12-02) senza gli eventi "locale-" (ora del PC: con l'orologio avanti le novità del marketing risultavano lette)
+const ultimoEvento = (eventi) => (eventi || []).reduce((m, e) => (!String(e.id || "").startsWith("locale-") && String(e.quando) > m ? String(e.quando) : m), "");
 function inizializzaVisti() {
   if (visti()) return;
   const v = {};
@@ -914,8 +976,8 @@ function versioniHTML(materiale) {
 async function rispondiVersione(materiale, versione, esito) {
   let testo = "";
   if (esito === "modifiche") {
+    annullaTradotto();
     const p = dialogo({ tipo: "domanda", titolo: t("ver_mod_titolo"), testo: t("ver_mod_testo"), campo: "", si: t("ver_mod_invia") });
-    setTimeout(() => { const n = $('#dialogo [data-r="no"] span'); if (n) n.textContent = t("annulla"); }, 0);
     const r = await p;
     if (r === null || r === false || !String(r).trim()) return;
     testo = String(r).trim();
@@ -1089,14 +1151,18 @@ async function crmCerca(forza = false) {
 // inviata lo salva subito (crm_collega), per una nuova parte con "Invia"
 async function crmCollega(c) {
   const C = ST.crm, rq = ST.richiesta;
-  if (!C || !rq) return;
+  if (!C || !rq || !c) return;                         // (debug 2026-12-02) scelta non più nell'elenco
   const id = c === "nessuna" ? "nessuna" : c.id;
+  const prima = { collegata: C.collegata, nome: C.nome, dett: C.dett };
   C.collegata = id; C.nome = c.nome || ""; C.dett = c.dett || ""; C.compilati = c.campi ? crmCompila(c.campi) : 0;
   if (GUID.test(id)) crmPagina(id);
   crmDisegna(); aggiornaLato();
   if (rq.id) {
     try { await chiama("crm_collega", { id: rq.id, crm: id }); rq.crm = id; }
-    catch (e) { if (ST.richiesta === rq) avvisaErrore(e); }
+    catch (e) {
+      if (ST.crm === C) { Object.assign(C, prima); crmDisegna(); aggiornaLato(); }    // (debug 2026-12-02) torna com'era
+      if (ST.richiesta === rq) avvisaErrore(e);
+    }
   }
 }
 // i campi VUOTI del modulo coi dati del CRM (il paese messo di partenza, quello del commerciale, si sostituisce)
@@ -1141,13 +1207,14 @@ function crmMostraVista() {
 function crmVistaHTML() {
   const C = ST.crm || {}, P = GUID.test(C.collegata) ? C.pagine[C.collegata] : null;
   const titolo = (P && P.nome) || leggiModulo().fiera.nome || t("titolo_nuova");
-  const apri = P && P.stato === "ok" ? `<a class="pul principale medio" href="${esc(P.link)}" target="_blank" rel="noopener">${ic("link")}<span>${esc(t("crm_apri"))}</span></a>` : "";
+  const apri = P && P.stato === "ok" && /^https:\/\//i.test(String(P.link || "")) ? `<a class="pul principale medio" href="${esc(P.link)}" target="_blank" rel="noopener">${ic("link")}<span>${esc(t("crm_apri"))}</span></a>` : "";
   const scheda = (corpo) => `<section class="scheda">${testa({ icona: "fiera", titolo, destra: apri })}<div class="corpo">${corpo}</div></section>`;
   if (!P) return scheda(`<div class="quieto">${esc(C.collegata === "nessuna" ? t("crm_nessuna_testo") : t("crm_scollegata"))}</div>${crmStriscia()}`);
   if (P.stato === "lettura") return scheda(`<div class="quieto">${esc(t("crm_lettura"))}</div>`);
   if (P.stato !== "ok") return scheda(`<div class="eh-crm-riga l-warn">${ic("avviso")}<span class="testo">${esc(t("crm_errore"))}</span>
     <button class="pul medio" data-crm-ricarica="${esc(C.collegata)}">${ic("aggiorna")}<span>${esc(t("crm_riprova"))}</span></button></div>`);
-  const val = ([, v, tp]) => tp === "data" ? esc(data(v)) : tp === "link" ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v);
+  // (debug 2026-12-02) solo link http(s): un "javascript:" scritto nel CRM non diventa cliccabile
+  const val = ([, v, tp]) => tp === "data" ? esc(data(v)) : tp === "link" && /^https?:\/\//i.test(String(v)) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v);
   const dl = (s) => `<dl class="eh-crm-dl">${s.righe.map((x) => `<dt>${esc(x[0])}</dt><dd>${val(x)}</dd>`).join("")}</dl>`;
   const [prima, ...altre] = P.sezioni || [];
   return scheda(`${prima ? `<div class="eh-sotto-titolo">${esc(prima.titolo)}</div>${dl(prima)}` : ""}<div class="quieto" style="margin-top:12px">${esc(t("crm_nota"))}</div>`)
@@ -1435,8 +1502,10 @@ async function togliFile(rid, evento) {
   try {
     try { await chiama("togli_file", { id: rid, evento, op: Math.random().toString(36).slice(2) }); }
     catch (e0) { ST.tolti.delete(evento); if (ST.richiesta && ST.richiesta.id === rid) { ST.eventi = ST.eventi.concat(via); aggiornaFile(); } throw e0; }
-    const j = await chiama("leggi", { id: rid });
-    if (ST.richiesta && ST.richiesta.id === rid) { ST.eventi = conAttesa(rid, j.eventi); aggiornaFile(); }
+    try {
+      const j = await chiama("leggi", { id: rid });
+      if (ST.richiesta && ST.richiesta.id === rid) { ST.eventi = conAttesa(rid, j.eventi); aggiornaFile(); }
+    } catch (e1) { _rileggi = true; }                   // (debug 2026-12-02) eliminato: niente errore
   } catch (err) { avvisoBarra(err.message || t("err_rete")); }
 }
 async function carica(voce) {
@@ -1496,7 +1565,7 @@ function put(sessione, blob, inizio, totale, voce, stato = false) {
     const fine = (f, v) => { clearInterval(guardia); f(v); };
     x.open("PUT", sessione);
     x.setRequestHeader("Content-Range", stato ? `bytes */${totale}` : totale ? `bytes ${inizio}-${inizio + blob.size - 1}/${totale}` : "bytes */0");
-    x.upload.onprogress = (e) => { ultimo = Date.now(); if (!stato) { voce.p = totale ? (inizio + e.loaded) / totale : 1; aggiornaFile(); } };
+    x.upload.onprogress = (e) => { ultimo = Date.now(); if (!stato) { voce.p = totale ? (inizio + e.loaded) / totale : 1; aggiornaFilePresto(); } };
     x.onload = () => {
       // 308 senza Range = Drive non ha ancora niente (si riparte da 0; prima si saltava il pezzo)
       if (x.status === 308) { const r = x.getResponseHeader("Range"); fine(ok, { finito: false, arrivati: r ? Number(r.split("-")[1]) + 1 : 0 }); }
@@ -1549,8 +1618,9 @@ function vaiAllaVoce(k) {
     : k === "materiali" ? $("#sez-materiali", p) : k === "misure" ? ($$("#materiali .eh-mat", p).find((x) => ($('[data-m="tipo"]', x) || {}).value === "stand") || $("#sez-materiali", p))
     : k === "scadenze" ? ($$('#materiali [data-m="scadenza"]', p).find((x) => !x.value) || $("#sez-materiali", p)) : null;
   if (!el) return;
-  el.scrollIntoView({ behavior: "smooth", block: "center" });
-  const box = el.closest(".eh-campo, .scheda, .eh-mat") || el;
+  const vis = visibileDa(el);
+  vis.scrollIntoView({ behavior: "smooth", block: "center" });
+  const box = el.closest(".eh-campo, .scheda, .eh-mat") || vis;
   box.classList.remove("eh-lampeggia"); void box.offsetWidth; box.classList.add("eh-lampeggia");
   if (el.matches("input, textarea") && !el.closest("[hidden]")) setTimeout(() => el.focus({ preventScroll: true }), 400);
 }
@@ -1635,7 +1705,8 @@ async function apriRichiesta(id) {
       ST.vistoPrima = (visti() || {})[id] || "";       // le novità restano segnate 3 s (programmaLetta), poi lette
       segnaVisto(id, ST.eventi);
     } else { ST.richiesta = { id: null, stato: "inviata", dati: vuota() }; ST.eventi = []; }
-    ST.caricamenti = []; ST.lettura = null;
+    // (debug 2026-12-02) i caricamenti delle ALTRE fiere restano (un file non caricato si vedeva più, né si riprovava)
+    ST.caricamenti = (ST.caricamenti || []).filter((c) => c.rid && c.rid !== id); ST.lettura = null;
     // (utente 2026-12-02) i campi compilati dall'IA restano segnati (dati.ia, salvati): prima solo finché la pagina era aperta
     ST.letti = Object.assign({}, (ST.richiesta.dati || {}).ia || {});
     // il CRM di questa fiera (2026-11-30): il collegamento salvato, i candidati dell'ultima ricerca
@@ -1680,7 +1751,7 @@ async function togliDallElenco(id, azione) {
     : primaTutte.filter((r) => r.id !== id);
   disegnaElenco(); disegnaBarra();
   try { await chiama(azione, { id }); if (ST.dettagli) delete ST.dettagli[id]; }
-  catch (e) { ST.io.richieste = prima; ST.io.tutte = primaTutte; disegnaElenco(); disegnaBarra(); avvisaErrore(e); }
+  catch (e) { ST.io.richieste = prima; ST.io.tutte = primaTutte; _rileggi = true; disegnaElenco(); disegnaBarra(); avvisaErrore(e); }
 }
 // "Partecipa" da Tutte le fiere (entrata libera, utente 2026-11-27): il pulsante lavora finché il motore non risponde,
 // poi la fiera è fra le proprie e si apre. Quello che c'è già non conta come novità.
@@ -1718,7 +1789,10 @@ async function tornaElenco() {
   aggiornaElenco();
 }
 async function aggiornaElenco() {
-  try { applicaIo(await chiama("io", { completo: true })); } catch (e) { /* resta quello di prima */ }
+  // (debug 2026-12-02) una rilettura COMPLETA col controllo delle novità (aggiorna anche la fiera aperta), non un "io"
+  // a parte che aggiornava la firma e faceva saltare al controllo dopo le novità arrivate nel frattempo
+  _rileggi = true;
+  if (!_controllo) await controllaNovita();
 }
 // Ogni 20 s (e quando si torna sulla pagina): "è cambiato qualcosa?" con una chiamata leggerissima; se sì si rileggono
 // l'elenco e la richiesta aperta (stato, cronologia, versioni). Il modulo che si sta scrivendo NON si tocca.
@@ -1737,8 +1811,11 @@ async function controllaNovita() {
   if (!ST.chiave || _controllo || ST.invio || ST.pagina === "accesso") return;
   _controllo = true;
   const forza = _rileggi || !ST.io; _rileggi = false;
+  const gen = _scritture;
   try {
     const j = await chiama("io", { completo: true, firma_nota: forza ? "" : (_firma || "") });
+    // (debug 2026-12-02) partita prima di una scrittura (o mentre una è in volo): dati vecchi, si scarta e si rilegge
+    if (ST.io && (_scritture !== gen || _inVolo > 0)) { _rileggi = true; return; }
     if (j.uguale) { moduloDeiColleghi(); return; }
     if (!ST.io) { avviaConIo(j); return; }        // il primo caricamento era fallito: si riparte da qui (prima, elenco vuoto per sempre)
     applicaIo(j);
@@ -1775,7 +1852,7 @@ async function controllaNovita() {
 function moduloDeiColleghi() {
   const id = ST.pagina === "richiesta" && ST.richiesta && ST.richiesta.id, d = id && ST.dettagli[id];
   if (!d || !d.richiesta.dati || ST.invio || daSalvare()) return;
-  if (JSON.stringify(d.richiesta.dati) === JSON.stringify(ST.base || {})) return;
+  if (ugualiDati(d.richiesta.dati, ST.base)) return;
   const a = document.activeElement;
   if (a && a.matches && a.matches("#p-richiesta input, #p-richiesta textarea") && a.id !== "commento") return;
   if (tendina && tendina.id) return;                                  // una tendina del modulo aperta
@@ -1793,10 +1870,14 @@ const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 })();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) controllaNovita(); });
+function annullaTradotto() {
+  // (debug 2026-12-02) quando tocca a QUESTO dialogo (prima: subito, e con un altro in coda si rinominava quello)
+  const prima = _codaDialoghi;
+  prima.then(() => setTimeout(() => { const n = $('#dialogo [data-r="no"] span'); if (n) n.textContent = t("annulla"); }, 0));
+}
 function domanda(titolo, testo, si) {
-  const p = dialogo({ tipo: "domanda", titolo, testo, si });
-  setTimeout(() => { const n = $('#dialogo [data-r="no"] span'); if (n) n.textContent = t("annulla"); }, 0);
-  return p;
+  annullaTradotto();
+  return dialogo({ tipo: "domanda", titolo, testo, si });
 }
 async function salva() {
   const d = leggiModulo(), nuova = !ST.richiesta.id;
@@ -1836,9 +1917,9 @@ async function salva() {
         // la fiera nuova diventa "esistente" (pulsanti, allegati dei materiali): si ridisegna dal modulo ATTUALE, così
         // anche quello scritto durante il salvataggio resta (il motore tiene gli id dei materiali della pagina)
         const attuale = Object.assign(vuota(), leggiModulo());
-        $("#p-richiesta")._html = null; disegnaRichiesta(attuale);
+        $("#p-richiesta")._html = null; conTestiInCorso(() => disegnaRichiesta(attuale));
         ST.base = r.dati || d; ST.salvato = inviati;
-      } else if (!scritto && r.dati && JSON.stringify(r.dati) !== inviati) {
+      } else if (!scritto && r.dati && !ugualiDati(r.dati, d)) {
         // il motore ha unito le modifiche di un collega (o tenuto un materiale con consegne): il modulo le mostra
         ridisegnaModulo(r.dati);
       } else {
@@ -1860,13 +1941,39 @@ async function salva() {
     }).catch(() => { _rileggi = true; });
     aggiornaElenco();
   } catch (e) { if (ST.richiesta === rq) avvisaErrore(e); }
-  finally { ST.invio = false; aggiornaLato(); }
+  finally {
+    ST.invio = false; aggiornaLato();
+    if (ST.risalva) { const x = ST.risalva; ST.risalva = null; if (x === ST.richiesta && ST.pagina === "richiesta" && daSalvare()) setTimeout(salva, 0); }
+  }
+}
+// (debug 2026-12-02) gli stessi dati con le chiavi in un altro ordine (il motore le riordina) NON sono "diversi": prima
+// ogni salvataggio ridisegnava tutta la pagina e il commento che si stava scrivendo spariva
+function canonico(v) {
+  if (Array.isArray(v)) return v.map(canonico);
+  if (v && typeof v === "object") { const o = {}; Object.keys(v).sort().forEach((k) => { o[k] = canonico(v[k]); }); return o; }
+  return v;
+}
+const ugualiDati = (a, b) => JSON.stringify(canonico(a || {})) === JSON.stringify(canonico(b || {}));
+// (debug 2026-12-02) i testi che si stanno scrivendo FUORI dal modulo (commento, risposte al marketing) e il cursore
+// restano anche quando la pagina della fiera si ridisegna
+function conTestiInCorso(fn) {
+  const c = $("#commento"), testi = {};
+  const commento = c ? c.value : "", fuoco = document.activeElement, idFuoco = fuoco && (fuoco.id || (fuoco.dataset && fuoco.dataset.rispostaTesto));
+  const sel = fuoco && typeof fuoco.selectionStart === "number" ? [fuoco.selectionStart, fuoco.selectionEnd] : null;
+  $$("[data-risposta-testo]").forEach((x) => { if (x.value) testi[x.dataset.rispostaTesto] = x.value; });
+  fn();
+  const c2 = $("#commento"); if (c2 && commento && !c2.value) c2.value = commento;
+  Object.entries(testi).forEach(([k, v]) => { const x = $(`[data-risposta-testo="${CSS.escape(k)}"]`); if (x && !x.value) x.value = v; });
+  if (idFuoco) {
+    const f = $("#" + CSS.escape(idFuoco)) || $(`[data-risposta-testo="${CSS.escape(idFuoco)}"]`);
+    if (f && document.activeElement !== f) { f.focus({ preventScroll: true }); if (sel && f.setSelectionRange) try { f.setSelectionRange(sel[0], sel[1]); } catch (e) { /* non è un campo di testo */ } }
+  }
 }
 // Il modulo ridisegnato con i dati del motore (unione con le modifiche dei colleghi), restando dove si era nella pagina
 function ridisegnaModulo(dati) {
   const p = $("#p-richiesta"), su = p.scrollTop, fuori = document.scrollingElement ? document.scrollingElement.scrollTop : 0;
   p._html = null;
-  disegnaRichiesta(Object.assign(vuota(), dati));
+  conTestiInCorso(() => disegnaRichiesta(Object.assign(vuota(), dati)));
   ST.base = dati; ST.salvato = JSON.stringify(leggiModulo());
   p.scrollTop = su; if (document.scrollingElement) document.scrollingElement.scrollTop = fuori;
 }
@@ -1884,8 +1991,11 @@ async function commenta() {
   ST.eventi = ST.eventi.concat([locale]);
   aggiornaLato();
   try {
-    // con l'op i tentativi automatici non creano doppioni (revisione 2026-11-27)
-    await chiama("commento", { id, testo, op: nuovoOp() });
+    // con l'op i tentativi automatici non creano doppioni (revisione 2026-11-27); (debug 2026-12-02) e anche il commento
+    // rimandato a mano dopo "nessuna risposta" (forse era arrivato) usa lo STESSO op se il testo è lo stesso
+    if (!ST.opCommento || ST.opCommento.id !== id || ST.opCommento.testo !== testo) ST.opCommento = { id, testo, op: nuovoOp() };
+    await chiama("commento", { id, testo, op: ST.opCommento.op });
+    ST.opCommento = null;
   } catch (e) {
     ST.inAttesa = ST.inAttesa.filter((x) => x !== locale);
     if (ST.pagina === "richiesta" && ST.richiesta && ST.richiesta.id === id) {
@@ -2019,8 +2129,11 @@ function lega() {
     }
     const togli = el.closest("[data-togli]");
     if (togli) {
+      const g0 = togli.closest(".eh-mat-gruppo"), mid = g0 && ($(".eh-mat[data-mat]", g0) || {}).dataset;
+      const idMat = mid && mid.mat;
       domanda(t("pr_togli_titolo"), t("pr_togli_testo"), t("pr_togli_si")).then((si) => {
-        if (!si) return; const m = togli.closest(".eh-mat-gruppo"); if (m) m.remove();
+        // (debug 2026-12-02) cercato di nuovo DOPO la conferma: un ridisegno nel frattempo lasciava il materiale
+        if (!si) return; const x = idMat && $(`.eh-mat[data-mat="${CSS.escape(idMat)}"]`); const m = (x && x.closest(".eh-mat-gruppo")) || (g0 && g0.isConnected ? g0 : null); if (m) m.remove();
         if (!$$("#materiali .eh-mat").length && $("#materiali")) $("#materiali").innerHTML = `<div class="vuoto-riga" id="mat-vuoto">${esc(t("pr_vuoto"))}</div>`;
         materialeFatto();
       });
@@ -2314,13 +2427,15 @@ avvio();
   const mia = (() => { const s = document.querySelector('script[src*="app.js?v="]'); const m = s && s.src.match(/app\.js\?v=(\d+)/); return m ? Number(m[1]) : 0; })();
   if (!mia || location.protocol === "file:") return;
   let inCorso = false;
-  const occupata = () => (ST.pagina === "richiesta" && daSalvare()) || ST.invio || (ST.attivi || 0) > 0
-    || (ST.caricamenti || []).some((c) => c.stato === "su" || c.stato === "coda") || (ST.suServer || []).some((v) => v.stato === "su" || v.stato === "coda");
+  // (debug 2026-12-02) anche: un dialogo aperto, un commento o una risposta che si sta scrivendo, una scrittura in volo
+  const occupata = () => (ST.pagina === "richiesta" && daSalvare()) || ST.invio || (ST.attivi || 0) > 0 || _inVolo > 0
+    || (ST.caricamenti || []).some((c) => c.stato === "su" || c.stato === "coda") || (ST.suServer || []).some((v) => v.stato === "su" || v.stato === "coda")
+    || !$("#velo").hidden || !!($("#commento") && $("#commento").value.trim()) || $$("[data-risposta-testo]").some((x) => x.value.trim());
   const controlla = async () => {
     if (inCorso || document.hidden) return;
     inCorso = true;
     try {
-      const r = await fetch("./index.html?nc=" + Date.now(), { cache: "no-store" });
+      const r = await fetch("./index.html?nc=" + Date.now(), { cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
       const m = r.ok ? (await r.text()).match(/app\.js\?v=(\d+)/) : null;
       if (m && Number(m[1]) > mia && !occupata()) location.reload();
     } catch (e) { /* rete assente: alla prossima */ } finally { inCorso = false; }
