@@ -518,7 +518,9 @@ function procedura(m0) {
   const prima = (gg) => { if (!inizio) return ""; const d = new Date(inizio + "T12:00:00"); d.setDate(d.getDate() - gg); return isoDi(d); };
   const d = $("#dialogo");
   nascondiSuggerimento();
-  return new Promise((fine) => {
+  // (2026-12-02) in CODA con gli altri dialoghi: prima un errore arrivato mentre era aperta ne prendeva il posto (il
+  // materiale descritto si perdeva e il tasto Esc restava legato)
+  const p = _codaDialoghi.then(() => new Promise((fine) => {
     const disegna = () => {
       const punti = [t("pr_p1"), t("pr_p2"), t("pr_p3")].map((x, i) => `<span class="${i + 1 === passo ? "ora" : i + 1 < passo ? "fatto" : ""}"><i>${i + 1 < passo ? ic("ok") : i + 1}</i>${esc(x)}</span>`).join("<em></em>");
       let corpo = "";
@@ -599,7 +601,9 @@ function procedura(m0) {
     };
     disegna();
     _mostraDialogo(d);
-  });
+  }));
+  _codaDialoghi = p.catch(() => {});
+  return p;
 }
 // dopo la procedura (o "Togli") la richiesta si SALVA da sola: per il commerciale "Aggiungi" vuol dire fatto
 async function materialeFatto() {
@@ -898,7 +902,9 @@ function visti() { try { return JSON.parse(localStorage.getItem(VISTI_LS) || "nu
 function salvaVisti(v) { try { localStorage.setItem(VISTI_LS, JSON.stringify(v)); } catch (e) { /* solo comodità */ } }
 // novità = dal marketing o, nelle fiere condivise (2026-11-27), dagli altri commerciali. (utente 2026-12-01: "notifica
 // ogni cambiamento") TUTTO quello che fanno gli altri: commenti, documenti, dati, materiali, stati, versioni, risposte...
-const daMarketing = (e) => e.chi !== ((ST.io && ST.io.commerciale && ST.io.commerciale.nome) || "") && e.tipo !== "creata" && inCronologia(e);
+// (2026-12-02) "è mio?" per id (e.mio dal motore: omonimi, commerciali rinominati); per nome solo gli eventi locali
+const mioEvento = (e) => (e.mio !== undefined ? !!e.mio : e.chi === ((ST.io && ST.io.commerciale && ST.io.commerciale.nome) || ""));
+const daMarketing = (e) => !mioEvento(e) && e.tipo !== "creata" && inCronologia(e);
 // (debug 2026-12-02) senza gli eventi "locale-" (ora del PC: con l'orologio avanti le novità del marketing risultavano lette)
 const ultimoEvento = (eventi) => (eventi || []).reduce((m, e) => (!String(e.id || "").startsWith("locale-") && String(e.quando) > m ? String(e.quando) : m), "");
 function inizializzaVisti() {
@@ -1285,7 +1291,7 @@ function documentiHTML() {
   const suDrive = ST.caricamenti.filter((c) => c.categoria === "transito" && c.stato !== "ok" && (c.per === ST.richiesta || (c.rid && ST.richiesta && c.rid === ST.richiesta.id))
     && !(c.stato === "errore" && arrivati.has((CARTELLE[+c.materiale] || "") + " › " + c.nome)));
   // (utente 2026-12-02) il CESTINO accanto ai file caricati da ME: via dal server (nel cestino di FIERE) e da Expo Hub
-  const mio = (e) => ST.io && ST.io.commerciale && e.chi === ST.io.commerciale.nome;
+  const mio = (e) => ST.io && ST.io.commerciale && mioEvento(e);
   const cestino = (e) => mio(e) ? `<button class="eh-togli" data-togli-file="${esc(e.id)}" data-tip="${esc(t("togli_tip"))}" aria-label="${esc(t("togli_tip"))}">${ic("cestino")}</button>` : "";
   const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") }) + cestino(e)))
     .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }) + cestino(e))))
