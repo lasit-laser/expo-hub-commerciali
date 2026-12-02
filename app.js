@@ -988,6 +988,9 @@ function leggiModulo() {
   d.grafiche.lingue = tutte.length ? ORDINE_LINGUE.filter((l) => tutte.includes(l)) : lingueDi(($("#lingue-dati", p) || {}).value);
   // le superfici dello stand (2026-11-30, dal 2026-12-01 scritte nella procedura della grafica dello stand)
   d.stand.pannelli = leggiSuperfici();
+  // (utente 2026-12-02) quali campi ha compilato l'IA (non quelli presi dal CRM): si salvano, segno IA ovunque
+  d.ia = {};
+  Object.entries(ST.letti || {}).forEach(([k, v]) => { if (v !== DAL_CRM) d.ia[k] = v || ""; });
   return d;
 }
 
@@ -1367,8 +1370,11 @@ function segnaLetti() {
     l.classList.toggle("letto", file !== undefined);
     if (file === undefined) { if (segno) segno.remove(); return; }
     const tip = file === DAL_CRM ? t("dal_crm") : file ? t("letto_da", { file }) : t("letto_doc");
-    if (segno) segno.dataset.tip = tip;
-    else if (c) c.insertAdjacentHTML("beforeend", `<span class="eh-letto" data-tip="${esc(tip)}">${ic("letto")}</span>`);
+    // (utente 2026-12-02) dai documenti: l'etichetta "IA" come sulla grafica dello stand; dal CRM: la stellina
+    const html = file === DAL_CRM ? `<span class="eh-letto" data-tip="${esc(tip)}">${ic("letto")}</span>`
+      : `<span class="eh-letto eh-ia" data-tip="${esc(tip)}">${ic("letto")}IA</span>`;
+    if (segno && segno.classList.contains("eh-ia") === (file !== DAL_CRM)) segno.dataset.tip = tip;
+    else { if (segno) segno.remove(); if (c) c.insertAdjacentHTML("beforeend", html); }
   });
 }
 function letturaHTML() {
@@ -1588,7 +1594,9 @@ async function apriRichiesta(id) {
       ST.vistoPrima = (visti() || {})[id] || "";       // le novità restano segnate 3 s (programmaLetta), poi lette
       segnaVisto(id, ST.eventi);
     } else { ST.richiesta = { id: null, stato: "inviata", dati: vuota() }; ST.eventi = []; }
-    ST.caricamenti = []; ST.letti = {}; ST.lettura = null;
+    ST.caricamenti = []; ST.lettura = null;
+    // (utente 2026-12-02) i campi compilati dall'IA restano segnati (dati.ia, salvati): prima solo finché la pagina era aperta
+    ST.letti = Object.assign({}, (ST.richiesta.dati || {}).ia || {});
     // il CRM di questa fiera (2026-11-30): il collegamento salvato, i candidati dell'ultima ricerca
     ST.crm = { collegata: String((id && ST.richiesta.crm) || ""), candidati: null, stato: "", chiave: "", pagine: (ST.crm && ST.crm.pagine) || {} };
     // la BASE del modulo: i dati da cui parte (al salvataggio il motore unisce le modifiche dei colleghi, unisci_)
@@ -1597,6 +1605,7 @@ async function apriRichiesta(id) {
     $("#p-richiesta")._html = null;
     ST.pagina = "richiesta";
     disegnaRichiesta(dati);
+    segnaLetti();
     ST.salvato = JSON.stringify(leggiModulo());
     aggiornaLato();
     crmAvvio();

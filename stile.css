@@ -615,3 +615,6 @@ html.scuro .l-ok, html.scuro .numero.l-ok, html.scuro .tessera.l-ok, html.scuro 
 html.scuro .eh-mese-piccolo .gg span.ok, html.scuro .interruttore-rd.acceso { background: #1F5A49; color: #7FDCC0; box-shadow: inset 0 0 0 1px #7FDCC055; }
 html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 .barra .pieno.verde { background: #7FDCC0; }   /* anche le barre "piene" del kit: il menta */
+
+/* (utente 2026-12-02) l'etichetta IA dentro un campo compilato leggendo i documenti (a destra, centrata sul campo) */
+.eh-letto.eh-ia { margin-left: 0; font-size: 10.5px; }
