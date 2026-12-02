@@ -548,3 +548,25 @@ html .eh-check.fatto .spunta, html.scuro .eh-check.fatto .spunta { border-color:
 .eh-persone-fiera { display: flex; flex-direction: column; gap: 6px; }
 .eh-persone-fiera:not(:empty) { margin-bottom: 14px; }
 .eh-persone-fiera .eh-riga { font-size: 12.5px; }
+
+/* ============================================================ (utente 2026-12-02) ALLINEAMENTI E DISTANZE OMOGENEE
+   Misurato nell'anteprima 1440x900. Dentro una scheda le righe hanno la stessa altezza e la stessa distanza; i
+   contenuti di un riquadro partono dallo stesso bordo sinistro, con lo stesso spazio sopra e sotto. */
+/* stato della richiesta: righe alte 32, 8 fra una e l'altra (prima 11 / 20 / 23); checklist e pulsante 12 sotto */
+.eh-stato .corpo { gap: 8px; }
+.eh-stato .corpo > .eh-riga, .eh-stato .eh-isc { min-height: 32px; margin: 0; }
+.eh-stato .corpo > .eh-check-box, .eh-stato .corpo > #b-salva { margin-top: 4px; }
+/* la checklist: i cerchi dallo stesso bordo del titolo (prima 5 px più a destra), sopra e sotto lo stesso spazio
+   (prima 12 / 17), dalla barra al primo cerchio quanto dal titolo alla barra (prima 7 / 13) */
+.eh-check-box { padding: 12px 14px 6px; }
+.eh-check-barra { margin: 7px 0 1px; }
+.eh-checklist .eh-check { margin: 0 -6px; width: calc(100% + 12px); }
+/* il riquadro di un materiale: 14 tutto intorno (prima 12 sopra, 14 sotto); lo stato ("Nuova · Tocca al marketing")
+   sullo stesso bordo sinistro delle righe sotto (prima 48 px più a destra); fra le righe sempre 8 (prima 7 e 26);
+   i pulsanti Modifica e cestino al centro dell'icona del materiale */
+.eh-mat { padding: 14px; }
+.eh-mat-breve .eh-mat-corpo [data-fase] { margin-left: 0; }
+.eh-mat-breve .eh-mat-corpo > * { margin: 0; }
+.eh-mat-breve .eh-mat-testa .pul { align-self: center; }
+/* un riquadro vuoto (allegati che non ci sono) non conta come riga: prima raddoppiava lo spazio sopra i pulsanti */
+.eh-mat-corpo > .eh-allegati:not(:has(*)) { display: none; }
