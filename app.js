@@ -252,8 +252,9 @@ function disegnaElenco() {
         <div class="eh-riga tenue"><span>${esc(t("aggiornata_il", { data: data(x.aggiornata) }))}</span></div>
       </div></article>`;
   }).join("");
-  const vuoto = `<section class="scheda eh-vuoto">${testa({ icona: "info", titolo: t("vuoto_titolo") })}
-    <div class="corpo"><div>${esc(t("vuoto_testo"))}</div></div></section>`;   // "Nuova richiesta" solo in alto a destra (utente 2026-11-27: era doppio)
+  // (2026-12-02) la direzione non chiede fiere: entra in quelle che ci sono da Tutte le fiere
+  const vuoto = `<section class="scheda eh-vuoto">${testa({ icona: "info", titolo: t(direzione() ? "dir_vuoto_titolo" : "vuoto_titolo") })}
+    <div class="corpo"><div>${esc(t(direzione() ? "dir_vuoto_testo" : "vuoto_testo"))}</div></div></section>`;   // "Nuova richiesta" solo in alto a destra (utente 2026-11-27: era doppio)
   // "Le mie fiere" / "Tutte le fiere" (utente 2026-11-27): il selettore a destra sulla riga del titolo
   // + "Calendario" (utente 2026-11-27): il calendario come quello del marketing, con tutte le fiere o solo le proprie
   const tutteLe = ST.vista === "tutte", cal = ST.vista === "calendario";
@@ -263,10 +264,14 @@ function disegnaElenco() {
   // (utente 2026-12-02) il numero su TUTTE e tre le voci (prima solo su Proposte): si vede dove sono le fiere
   const nIn = (c) => { const n = tutteTutte.filter((x) => cassettoDi(x) === c && passaPS(x)).length; return n ? ` · ${n}` : ""; };
   const tt = (ST.io && ST.io.tutte) || [], nT = (c) => { const n = tt.filter((x) => cassettoDi(x) === c && passaPS(x)).length; return n ? ` · ${n}` : ""; };
-  const cassetti = ST.io && ST.vista === "mie" ? interruttoreHTML("cassetto", [t("sotto_proposte") + nIn("proposte"), t("sotto_attive") + nIn("attive"), t("sotto_archiviate") + nIn("archiviate")],
-    CASSETTI.indexOf(cassetto), { tre: true })
+  // (utente 2026-12-02) larghezza FISSA, misurata sulle scritte col numero più lungo: prima si misurava sulle scritte
+  // del momento e cambiava fra Le mie fiere e Tutte le fiere (e fra un commerciale e l'altro) a seconda dei numeri.
+  // In Le mie fiere SENZA nessuna fiera non c'è: c'è la scheda di benvenuto e non avrebbe niente da dividere.
+  const largo = larghezzaSelettore([t("sotto_proposte"), t("sotto_attive"), t("sotto_archiviate")].map((x) => x + " · 99"));
+  const cassetti = ST.io && ST.vista === "mie" && tutteTutte.length ? interruttoreHTML("cassetto", [t("sotto_proposte") + nIn("proposte"), t("sotto_attive") + nIn("attive"), t("sotto_archiviate") + nIn("archiviate")],
+    CASSETTI.indexOf(cassetto), { tre: true, largo })
     : ST.io && tutteLe && direzione() ? interruttoreHTML("cassettot", [t("sotto_proposte") + nT("proposte"), t("sotto_attive") + nT("attive"), t("sotto_archiviate") + nT("archiviate")],
-      CASSETTI.indexOf(ST.cassettoT || "attive"), { tre: true }) : "";
+      CASSETTI.indexOf(ST.cassettoT || "attive"), { tre: true, largo }) : "";
   const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
   // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
   const selettore = ST.io && direzione() && !cal ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
