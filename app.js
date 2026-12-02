@@ -204,6 +204,15 @@ function disegnaElenco() {
   // i filtri piccoli accanto al titolo (utente 2026-11-25, come nel pannello del marketing): Tutte, In corso,
   // Da completare, Consegnate, ognuno col suo numero; un clic mostra solo quelle
   const tutteTutte = (ST.io && ST.io.richieste) || [];
+  // (utente 2026-12-02) la sezione giusta da sola: una fiera NUOVA fra le mie (es. assegnata dal marketing) -> la sua
+  // sezione; la sezione rimasta da prima è vuota e un'altra no (e non l'ho appena scelta io) -> quella con le fiere
+  if (ST._mieIds) {
+    const arrivata = tutteTutte.find((x) => !ST._mieIds.has(x.id));
+    if (arrivata) { ST.cassetto = cassettoDi(arrivata); ST.filtro = null; ST.cassettoScelto = false; }
+  }
+  ST._mieIds = new Set(tutteTutte.map((x) => x.id));
+  if (!ST.cassettoScelto && tutteTutte.length && !tutteTutte.some((x) => cassettoDi(x) === (ST.cassetto || "attive")))
+    ST.cassetto = ["attive", "proposte", "archiviate"].find((c) => tutteTutte.some((x) => cassettoDi(x) === c));
   const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto);
   // (2026-11-30) "Tocca a te": le fiere dove il marketing aspetta qualcosa da te (informazioni, misure, una bozza da rivedere)
   const passa = (x, f) => !f || (f === "tocca" ? lavoroDi(x).commerciale > 0 : f === "da_completare" ? (x.manca || []).length > 0 : true);
@@ -239,8 +248,9 @@ function disegnaElenco() {
   // (utente 2026-11-27) sulla riga del titolo, a destra, "Nuova richiesta"; il selettore delle viste è al centro della
   // barra in alto (disegnaBarra), sotto il titolo resta la riga vuota della frase come prima
   // (2026-11-30) Proposte | Attive | Archiviate, accanto a "Nuova richiesta"; le proposte col loro numero
-  const nProposte = tutteTutte.filter((x) => cassettoDi(x) === "proposte").length;
-  const cassetti = ST.io && ST.vista === "mie" ? interruttoreHTML("cassetto", [t("sotto_proposte") + (nProposte ? ` · ${nProposte}` : ""), t("sotto_attive"), t("sotto_archiviate")],
+  // (utente 2026-12-02) il numero su TUTTE e tre le voci (prima solo su Proposte): si vede dove sono le fiere
+  const nIn = (c) => { const n = tutteTutte.filter((x) => cassettoDi(x) === c).length; return n ? ` · ${n}` : ""; };
+  const cassetti = ST.io && ST.vista === "mie" ? interruttoreHTML("cassetto", [t("sotto_proposte") + nIn("proposte"), t("sotto_attive") + nIn("attive"), t("sotto_archiviate") + nIn("archiviate")],
     CASSETTI.indexOf(cassetto), { tre: true }) : "";
   const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
   const selettore = `<div class="frase"> </div>`;
@@ -1530,6 +1540,10 @@ function aggiornaLato() {
 
 /* ---------------------------------------------------------------------------------------- azioni */
 async function apriRichiesta(id) {
+  // (utente 2026-12-02) tornando a "Le mie fiere" si vede la sezione di QUESTA fiera (aperta da una notifica, da Tutte
+  // le fiere o dal calendario): non deve sparire perché l'interruttore era rimasto su un'altra sezione
+  const sx = ((ST.io && ST.io.richieste) || []).find((x) => x.id === id);
+  if (sx && cassettoDi(sx) !== (ST.cassetto || "attive")) { ST.cassetto = cassettoDi(sx); ST.cassettoScelto = false; ST.filtro = null; }
   // da dentro una richiesta (es. "Nuova richiesta" mentre se ne guarda un'altra, utente 2026-11-25): prima le modifiche
   // non salvate, come per "Le mie fiere"; poi la nuova si disegna al posto di quella, senza passare dall'elenco
   const gia = ST.pagina === "richiesta";
@@ -1857,7 +1871,7 @@ function lega() {
     if (el.closest("[data-crm-riprova]")) { crmCerca(true); return; }
     const crc = el.closest("[data-crm-ricarica]"); if (crc) { crmPagina(crc.dataset.crmRicarica); return; }
     const cs = el.closest('[data-int="cassetto"] button');
-    if (cs) { const i = scegliInterruttore(cs.closest("[data-int]"), cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
+    if (cs) { const i = scegliInterruttore(cs.closest("[data-int]"), cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.cassettoScelto = true; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
     const vi = el.closest('[data-int="vista"] button');
     if (vi) {
       const i = scegliInterruttore(vi.closest("[data-int]"), vi);
@@ -2192,4 +2206,27 @@ avvio();
   };
   new MutationObserver(() => { if (!attesa) { attesa = true; requestAnimationFrame(limita); } })
     .observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+// (utente 2026-12-02) la pagina si AGGIORNA DA SOLA alla versione pubblicata: una finestra (o l'app installata)
+// rimasta aperta mostrava ancora la versione vecchia. Ogni 3 minuti e a ogni ritorno sulla finestra si legge il
+// numero di versione di index.html (app.js?v=N); se è più nuovo si ricarica, ma SOLO senza modifiche da salvare,
+// invii o caricamenti in corso (se no si riprova alla volta dopo).
+(function aggiornaDaSola() {
+  const mia = (() => { const s = document.querySelector('script[src*="app.js?v="]'); const m = s && s.src.match(/app\.js\?v=(\d+)/); return m ? Number(m[1]) : 0; })();
+  if (!mia || location.protocol === "file:") return;
+  let inCorso = false;
+  const occupata = () => (ST.pagina === "richiesta" && daSalvare()) || ST.invio || (ST.attivi || 0) > 0
+    || (ST.caricamenti || []).some((c) => c.stato === "su" || c.stato === "coda") || (ST.suServer || []).some((v) => v.stato === "su" || v.stato === "coda");
+  const controlla = async () => {
+    if (inCorso || document.hidden) return;
+    inCorso = true;
+    try {
+      const r = await fetch("./index.html?nc=" + Date.now(), { cache: "no-store" });
+      const m = r.ok ? (await r.text()).match(/app\.js\?v=(\d+)/) : null;
+      if (m && Number(m[1]) > mia && !occupata()) location.reload();
+    } catch (e) { /* rete assente: alla prossima */ } finally { inCorso = false; }
+  };
+  setInterval(controlla, 3 * 60 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) controlla(); });
 })();
