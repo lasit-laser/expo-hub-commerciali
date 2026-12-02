@@ -1128,8 +1128,11 @@ function crmScegli(b) {
 // volta sola col file apri-cartelle-expohub.reg (pubblicato con la pagina). (2026-12-01) Il .reg NON usa più PowerShell
 // (Defender lo bloccava come "Trojan:PowerShell/Powdow"): avvia wscript con lo script apri-cartella.js che sta sul
 // server in FIERE\_Expo Hub (cartella nascosta) e apre solo cartelle sotto FIERE. Gli stessi nomi in archivio.py.
-const CARTELLE = ["Proposte allestitori", "Contratto allestitore", "Contratto fiera", "Pass allestitore", "Layout stand e padiglione",
-  "Grafiche stand", "Documenti generali"];
+// (utente 2026-12-02) nomi GENERICI (non solo stand): 4 = "Layout e specifiche" (layout, misure e specifiche di ogni
+// materiale, li mette il commerciale), 5 = "Grafiche consegnate" (SOLO le consegne del marketing: non ci si trascina)
+const CARTELLE = ["Proposte allestitori", "Contratto allestitore", "Contratto fiera", "Pass allestitore", "Layout e specifiche",
+  "Grafiche consegnate", "Documenti generali"];
+const CARTELLA_CONSEGNE = 5;
 function linkCartella(percorso) {
   return "expohub://apri/?p=" + encodeURIComponent(percorso) + "&l=" + LINGUA;    // la lingua: per il messaggio "accendi la VPN"
 }
@@ -1141,9 +1144,12 @@ function cartelleHTML() {
   if (!r) return "";
   const spenta = r.approvazione === "bocciata";
   const tessere = CARTELLE.map((n, i) => {
-    const dentro = `<span class="tessera piccola">${ic("cartella")}</span><span>${esc(t("cartella_" + i))}</span>`;
-    return r.server ? `<a class="eh-cartella" data-cartella-i="${i}" href="${esc(linkCartella(r.server + "\\" + n))}" title="${esc(r.server + "\\" + n)}">${dentro}</a>`
-      : `<span class="eh-cartella" data-cartella-i="${i}">${dentro}</span>`;
+    // (utente 2026-12-02) le due in cima hanno sotto una riga che dice cosa ci va
+    const sotto = i === 4 || i === CARTELLA_CONSEGNE ? `<small>${esc(t("cartella_" + i + "_sotto"))}</small>` : "";
+    const dentro = `<span class="tessera piccola">${ic("cartella")}</span><span class="eh-cartella-testo"><span>${esc(t("cartella_" + i))}</span>${sotto}</span>`;
+    const sola = i === CARTELLA_CONSEGNE ? " solo-marketing" : "";
+    return r.server ? `<a class="eh-cartella${sola}" data-cartella-i="${i}" href="${esc(linkCartella(r.server + "\\" + n))}" title="${esc(r.server + "\\" + n)}">${dentro}</a>`
+      : `<span class="eh-cartella${sola}" data-cartella-i="${i}">${dentro}</span>`;
   }).join("");
   const aiuto = spenta ? "" : `<div class="eh-cartelle-aiuto">${esc(t(r.id ? "cartelle_trascina" : "cartelle_trascina_nuova"))}`
     + (r.server ? `<br>${esc(t("cartelle_aiuto"))} <a href="apri-cartelle-expohub.reg" download>${esc(t("cartelle_attiva"))}</a>` : "") + `</div>`;
@@ -1176,7 +1182,7 @@ function documentiHTML() {
 // dopo l'invio (fiera nuova). Senza servizio configurato si legge soltanto.
 function aggiungiAlServer(files, i) {
   const r = ST.richiesta;
-  if (!r || r.approvazione === "bocciata" || !(i >= 0 && i < CARTELLE.length)) return;
+  if (!r || r.approvazione === "bocciata" || !(i >= 0 && i < CARTELLE.length) || i === CARTELLA_CONSEGNE) return;
   leggiDocumenti(Array.from(files));
   // (2026-11-30) senza servizio sul server: il file va su Drive DI PASSAGGIO (categoria "transito", con la cartella)
   // e il programma sempre attivo sul PC del marketing (expohub_cartelle.pyw) lo mette nella cartella del server
@@ -1996,8 +2002,9 @@ function lega() {
   });
   // (2026-11-30) trascinare i documenti su una CARTELLA della fiera: si accende, e lasciati vanno in quella cartella
   // sul server (e si leggono). Una bocciata no.
+  // (2026-12-02) su "Grafiche consegnate" non si trascina: ci vanno solo le consegne del marketing
   const cartellaSotto = (e) => { const c = e.target.closest && e.target.closest("#p-richiesta .eh-cartella[data-cartella-i]");
-    return c && ST.richiesta && ST.richiesta.approvazione !== "bocciata" ? c : null; };
+    return c && +c.dataset.cartellaI !== CARTELLA_CONSEGNE && ST.richiesta && ST.richiesta.approvazione !== "bocciata" ? c : null; };
   const spegni = () => $$(".eh-cartella.sopra").forEach((x) => x.classList.remove("sopra"));
   document.addEventListener("dragover", (e) => {
     const c = cartellaSotto(e);
