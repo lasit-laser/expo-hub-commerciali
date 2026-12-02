@@ -145,13 +145,12 @@ function motivoDi(id, eventi) {
 /* ---------------------------------------------------------------------------------------- barra in alto */
 function disegnaBarra() {
   const c = ST.io && ST.io.commerciale;
-  const dove = ST.pagina === "richiesta" ? `<span class="c-tenue">›</span><b>${esc(nomeRichiesta())}</b>` : "";
   // (utente 2026-11-27) tre colonne come la barra del pannello del marketing: a sinistra logo e percorso, AL CENTRO il
   // selettore "Le mie fiere | Tutte le fiere | Calendario" (grande come le sezioni del pannello), a destra i comandi
   const sezioni = c ? interruttoreHTML("vista", [t("titolo_elenco"), t("titolo_tutte"), t("titolo_calendario")], VISTE.indexOf(ST.vista), { tre: true }) : "";
   setHTML($("#barra"), `
-    <div class="eh-barra-sinistra"><div class="eh-marchio"><img class="segno" src="icona.svg" alt=""><b>EXPO HUB</b></div>
-    <div class="briciole"><span class="c-tenue">LASIT</span><span class="c-tenue">›</span><span class="${dove ? "c-tenue" : ""}">${esc(t(TITOLI_VISTE[ST.vista] || "titolo_elenco"))}</span>${dove}</div></div>
+    <!-- (utente 2026-12-02) niente percorso accanto al logo (prima "LASIT › Le mie fiere › <fiera>"), come nel pannello -->
+    <div class="eh-barra-sinistra"><div class="eh-marchio"><img class="segno" src="icona.svg" alt=""><b>EXPO HUB</b></div></div>
     <div class="eh-sezioni">${sezioni}</div>
     <div class="barra-destra">
       <span class="letto" id="avviso-barra"></span>
