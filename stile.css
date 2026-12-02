@@ -531,3 +531,6 @@ html.scuro .eh-dato.manca { background: var(--c-fondo_warn); }
 
 /* (utente 2026-12-01) la cronologia: 10 voci, poi scorre da sola (l'altezza la mette cronologia10 in JS) */
 .eh-eventi { position: relative; max-height: none; overflow-y: auto; overflow-x: hidden; }
+
+/* (utente 2026-12-02) la campanella grande come nel pannello */
+.eh-campanella i.svg svg { width: 1.15em; height: 1.15em; }

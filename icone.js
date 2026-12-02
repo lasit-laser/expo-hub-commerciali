@@ -54,7 +54,8 @@ const SVG_ICONE = {
   matita: '<path d="M4 20l1-4.5L16.5 4a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19z"/><path d="M14.5 6l3.5 3.5"/>',
   righello: '<path d="M3 15.5L15.5 3 21 8.5 8.5 21z"/><path d="M7 11.5l2 2M10 8.5l2 2M13 5.5l2 2"/>',
   // la campanella delle novità (2026-12-01)
-  campanella: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+  // (utente 2026-12-02) più grande, come quella del pannello: riempie quasi tutto il riquadro
+  campanella: '<path d="M4.6 17.6V10.6a7.4 7.4 0 0 1 14.8 0v7l2 2.2H2.6z"/><path d="M9.4 20.4a2.6 2.6 0 0 0 5.2 0"/>',
 };
 function ic(nome) {
   const d = SVG_ICONE[nome];
