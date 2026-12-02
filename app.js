@@ -722,7 +722,7 @@ function cosaEvento(e, materiali) {
       : e.tipo === "partecipa" ? t("ev_partecipa") : e.tipo === "uscita" ? t("ev_uscita")
       : e.tipo === "approvazione" ? t(e.esito === "approvata" && e.materiale === "attesa" ? "ev_appr_attesa" : "ev_appr_" + (e.esito || "approvata")) + (e.testo ? `\n${t("motivo", { testo: e.testo })}` : "")
       // (2026-11-30) iscrizione e materiali
-      : e.tipo === "responsabile" ? t("ev_responsabile", { nome: e.testo || "" })    // (2026-12-01) assegnata dal marketing
+      : e.tipo === "responsabile" ? (e.testo ? t("ev_responsabile", { nome: e.testo }) : t("ev_resp_tolto"))   // (2026-12-02) tolto    // (2026-12-01) assegnata dal marketing
       : e.tipo === "iscrizione" ? t("ev_iscrizione_" + (e.esito || "iscritta"))
       : e.tipo === "info" ? t("ev_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "risposta_info" ? t("ev_risposta_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
