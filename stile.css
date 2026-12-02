@@ -630,3 +630,14 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 /* (utente 2026-12-02) un'azione partita e in attesa del motore: si vede SUBITO (pulsa piano) e non accetta altri clic */
 @keyframes eh-attesa { 0%, 100% { opacity: .9; } 50% { opacity: .45; } }
 .in-corso { pointer-events: none !important; cursor: progress; animation: eh-attesa 1.1s ease-in-out infinite; }
+
+/* (2026-12-02) DIREZIONE: "Cambia responsabile" a destra delle persone della fiera, centrato su di loro; la scheda di Tutte le fiere che
+   sta entrando usa .in-corso (qui sopra) */
+.eh-dir-persone { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.eh-dir-persone > .pul { flex: none; }
+.eh-dir-persone > .pul > i:last-child { font-size: 10px; }
+/* la decisione sulla proposta: pulsanti medi sulla riga (la regola dello stato metteva il principale largo come Salva) */
+.eh-stato .eh-isc .pul.principale { width: auto; height: 32px; border-radius: 16px; font-size: 11.5px; }
+.eh-isc-dx .pul > i:last-child:not(:first-child) { font-size: 10px; }
+/* una riga rossa (senza responsabile, motivo della bocciatura): .eh-riga copriva il colore di c-ko */
+.eh-riga.c-ko, .eh-riga.c-ko i { color: var(--c-ko); }

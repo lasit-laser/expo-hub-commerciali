@@ -155,6 +155,7 @@ function motivoDi(id, eventi) {
 
 /* ---------------------------------------------------------------------------------------- barra in alto */
 function disegnaBarra() {
+  vistaDirezione();
   const c = ST.io && ST.io.commerciale;
   // (utente 2026-11-27) tre colonne come la barra del pannello del marketing: a sinistra logo e percorso, AL CENTRO il
   // selettore "Le mie fiere | Tutte le fiere | Calendario" (grande come le sezioni del pannello), a destra i comandi
@@ -211,6 +212,7 @@ function cambiaLingua(l) {
 
 /* ---------------------------------------------------------------------------------------- elenco */
 function disegnaElenco() {
+  vistaDirezione();
   // i filtri piccoli accanto al titolo (utente 2026-11-25, come nel pannello del marketing): Tutte, In corso,
   // Da completare, Consegnate, ognuno col suo numero; un clic mostra solo quelle
   const tutteTutte = (ST.io && ST.io.richieste) || [];
@@ -260,8 +262,11 @@ function disegnaElenco() {
   // (2026-11-30) Proposte | Attive | Archiviate, accanto a "Nuova richiesta"; le proposte col loro numero
   // (utente 2026-12-02) il numero su TUTTE e tre le voci (prima solo su Proposte): si vede dove sono le fiere
   const nIn = (c) => { const n = tutteTutte.filter((x) => cassettoDi(x) === c).length; return n ? ` · ${n}` : ""; };
+  const tt = (ST.io && ST.io.tutte) || [], nT = (c) => { const n = tt.filter((x) => cassettoDi(x) === c).length; return n ? ` · ${n}` : ""; };
   const cassetti = ST.io && ST.vista === "mie" ? interruttoreHTML("cassetto", [t("sotto_proposte") + nIn("proposte"), t("sotto_attive") + nIn("attive"), t("sotto_archiviate") + nIn("archiviate")],
-    CASSETTI.indexOf(cassetto), { tre: true }) : "";
+    CASSETTI.indexOf(cassetto), { tre: true })
+    : ST.io && tutteLe && direzione() ? interruttoreHTML("cassettot", [t("sotto_proposte") + nT("proposte"), t("sotto_attive") + nT("attive"), t("sotto_archiviate") + nT("archiviate")],
+      CASSETTI.indexOf(ST.cassettoT || "attive"), { tre: true }) : "";
   const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
   const selettore = `<div class="frase"> </div>`;
   const titolo = t(cal ? "titolo_calendario" : tutteLe ? "titolo_tutte" : "titolo_elenco");
@@ -274,6 +279,12 @@ function disegnaElenco() {
     ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
 }
 const VISTE = ["mie", "tutte", "calendario"];
+// (utente 2026-12-02) DIREZIONE (Candida Colonna, AD; `ruolo` del commerciale = "direzione"): in "Tutte le fiere" TUTTE
+// le fiere (Proposte / Attive / Archiviate, anche senza responsabile), con le schede a griglia come i commerciali; un
+// clic su una scheda = "Partecipa" e poi si entra, e dentro modifica come un commerciale. In più, nella fiera, approva o
+// boccia le proposte e cambia il responsabile (azioni `approvazione` e `responsabile` del motore). Parte da Tutte le fiere.
+const direzione = () => !!(ST.io && ST.io.commerciale && ST.io.commerciale.ruolo === "direzione");
+function vistaDirezione() { if (direzione() && !ST._vistaDir) { ST._vistaDir = true; if (ST.vista === "mie") ST.vista = "tutte"; } }
 const TITOLI_VISTE = { mie: "titolo_elenco", tutte: "titolo_tutte", calendario: "titolo_calendario" };
 
 /* ---------------------------------------------------------------------------------------- calendario */
@@ -290,7 +301,8 @@ function legendaCal() {
 function fiereCal() {
   const mie = ((ST.io && ST.io.richieste) || []).filter((r) => !r.archiviata);
   const idMie = new Set(mie.map((r) => r.id));
-  const tutte = (ST.io && ST.io.tutte) || [], idTutte = new Set(tutte.map((r) => r.id));
+  // (2026-12-02) la direzione riceve anche proposte e archiviate: nel calendario solo le attive, come nel pannello
+  const tutte = ((ST.io && ST.io.tutte) || []).filter((r) => !r.fase || r.fase === "attiva"), idTutte = new Set(tutte.map((r) => r.id));
   // (debug 2026-12-02) "Tutte" del motore sono solo le attive: le proprie proposte sparivano
   const fiere = ST.soloMie ? mie : tutte.concat(mie.filter((r) => !idTutte.has(r.id)));
   return { mie, idMie, fiere };
@@ -385,21 +397,35 @@ async function apriDalCalendario(id) {
   nascondiSuggerimento();
   const { idMie } = fiereCal();
   if (idMie.has(id)) { apriRichiesta(id); return; }
+  apriDaTutte(id);
+}
+// (2026-12-02) una fiera di Tutte le fiere: se è già fra le mie si apre, se no la sua scheda e "Partecipa" (poi si entra)
+async function apriDaTutte(id) {
+  nascondiSuggerimento();
   const x = ((ST.io && ST.io.tutte) || []).find((r) => r.id === id);
   if (!x) return;
+  if (x.tua) { apriRichiesta(id); return; }
+  if (ST._entro) return;                          // un clic alla volta (REGOLE 30)
   const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
   const testo = [periodo(x.inizio, x.fine), luogo, [x.padiglione, x.stand].filter(Boolean).join(" "),
     x.organizza ? t("responsabile", { nome: x.organizza }) : "", (x.partecipanti || []).length ? t("anche", { nomi: x.partecipanti.join(", ") }) : ""]
     .filter(Boolean).join(" · ");
-  if (!await domanda([x.fiera, x.edizione].filter(Boolean).join(" "), testo, t("partecipa"))) return;
-  avvisoBarra(t("partecipa_corso"));          // qui non c'è un pulsante che lavora: lo dice la barra (REGOLE 19)
-  partecipa(id, null);
+  ST._entro = true;
+  try {
+    if (!await domanda([x.fiera, x.edizione].filter(Boolean).join(" "), testo, t("partecipa"))) return;
+    avvisoBarra(t("partecipa_corso"));          // qui non c'è un pulsante che lavora: lo dice la barra (REGOLE 19)
+    const carta = document.querySelector(`[data-entra-fiera="${CSS.escape(id)}"]`); if (carta) carta.classList.add("in-corso");
+    await partecipa(id, null);
+  } finally { ST._entro = false; }
 }
 
 // chi è responsabile della fiera (chi l'ha creata, o il commerciale scelto dal marketing: è sempre il PRIMO nome) e chi
 // partecipa anche (utente 2026-11-30: prima i nomi erano tutti insieme e solo con 2 o più persone)
-function righePersone(persone) {
+function righePersone(persone, senza) {
   const p = (persone || []).filter(Boolean);
+  // (2026-12-02) una fiera SENZA responsabile (la vede solo la direzione): i nomi sono tutti partecipanti
+  if (senza) return `<div class="eh-riga c-ko">${ic("utente")}<span>${esc(t("senza_resp"))}</span></div>`
+    + (p.length ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("persone", { nomi: p.join(", ") }))}</span></div>` : "");
   if (!p.length) return "";
   return `<div class="eh-riga">${ic("utente")}<span>${esc(t("responsabile", { nome: p[0] }))}</span></div>`
     + (p.length > 1 ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("anche", { nomi: p.slice(1).join(", ") }))}</span></div>` : "");
@@ -408,16 +434,18 @@ function righePersone(persone) {
 // "Tutte le fiere": di ogni fiera attiva solo la scheda riassuntiva (date, luogo, stand, chi ci lavora) e "Partecipa";
 // documenti, materiali e commenti si vedono dopo, quando la fiera è fra le proprie. Quelle già sue si aprono col clic.
 function carteTutte() {
-  const tutte = (ST.io && ST.io.tutte) || [];
-  if (!tutte.length) return `<div class="eh-nessuna">${esc(t("tutte_vuoto"))}</div>`;
+  // (2026-12-02) la direzione: tutte le fiere, divise come le sue (Proposte / Attive / Archiviate); clic sulla scheda = entra
+  const dir = direzione(), cass = ST.cassettoT || "attive";
+  const tutte = ((ST.io && ST.io.tutte) || []).filter((x) => !dir || cassettoDi(x) === cass);
+  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(dir ? "vuoto_" + cass : "tutte_vuoto"))}</div>`;
   return tutte.map((x) => {
     const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
-    return `<article class="scheda eh-carta${x.tua ? "" : " eh-ferma"}"${x.tua ? ` data-apri="${esc(x.id)}"` : ""}>
-      ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "), destra: pillolaStato(x.stato) })}
+    return `<article class="scheda eh-carta${x.tua || dir ? "" : " eh-ferma"}"${x.tua ? ` data-apri="${esc(x.id)}"` : dir ? ` data-entra-fiera="${esc(x.id)}"` : ""}>
+      ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "), destra: dir ? pillolaFiera(x) : pillolaStato(x.stato) })}
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
-        ${righePersone([x.organizza].concat(x.partecipanti || []))}
+        ${righePersone([x.organizza].concat(x.partecipanti || []), dir && x.senza)}
         <div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t("tutte_gia") })
           : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${ic("aggiungi")}<span>${esc(t("partecipa"))}</span></button>`}</div>
       </div></article>`;
@@ -714,7 +742,7 @@ async function cambiaStatoMatUno(rq, materiale, stato) {
 }
 // lo stato della fiera e dei materiali dopo una rilettura (senza ridisegnare il modulo)
 function aggiornaStatoDa(r) {
-  ["fase", "iscrizione", "motivo_archivio", "bloccata", "archiviata", "materiali_aperti", "lavoro", "fasi", "stato", "aggiornata", "approvazione", "server"]
+  ["fase", "iscrizione", "motivo_archivio", "bloccata", "archiviata", "materiali_aperti", "lavoro", "fasi", "stato", "aggiornata", "approvazione", "server", "persone", "senza"]
     .forEach((k) => { if (r[k] !== undefined) ST.richiesta[k] = r[k]; });
 }
 // (2026-11-30) com'è finita la lista d'attesa, detto dal commerciale: iscritti (si chiedono i materiali) o non ammessi
@@ -790,9 +818,11 @@ function cosaEvento(e, materiali) {
       : e.tipo === "versione" ? t("ev_versione", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "revisione" ? t(e.esito === "approvata" ? "ev_rev_ok" : "ev_rev_mod", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "partecipa" ? t("ev_partecipa") : e.tipo === "uscita" ? t("ev_uscita")
-      : e.tipo === "approvazione" ? t(e.esito === "approvata" && e.materiale === "attesa" ? "ev_appr_attesa" : "ev_appr_" + (e.esito || "approvata")) + (e.testo ? `\n${t("motivo", { testo: e.testo })}` : "")
+      // (2026-12-02) deciso dalla DIREZIONE (non dal marketing): i testi senza "dal marketing" (_x)
+      : e.tipo === "approvazione" ? t(e.esito === "approvata" && e.materiale === "attesa" ? "ev_appr_attesa"
+        : "ev_appr_" + (e.esito || "approvata") + (e.esito !== "proposta" && e.chi !== "marketing" && e.chi !== "Marketing" ? "_x" : "")) + (e.testo ? `\n${t("motivo", { testo: e.testo })}` : "")
       // (2026-11-30) iscrizione e materiali
-      : e.tipo === "responsabile" ? (e.testo ? t("ev_responsabile", { nome: e.testo }) : t("ev_resp_tolto"))   // (2026-12-02) tolto    // (2026-12-01) assegnata dal marketing
+      : e.tipo === "responsabile" ? (e.testo ? t("ev_responsabile", { nome: e.testo }) : t(e.chi !== "marketing" && e.chi !== "Marketing" ? "ev_resp_tolto_x" : "ev_resp_tolto"))   // (2026-12-02) tolto    // (2026-12-01) assegnata dal marketing
       : e.tipo === "iscrizione" ? t("ev_iscrizione_" + (e.esito || "iscritta"))
       : e.tipo === "info" ? t("ev_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "risposta_info" ? t("ev_risposta_info", { mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
@@ -1648,7 +1678,7 @@ function aggiornaLato() {
   $$("#p-richiesta .eh-colonne > .colonna:first-child > .scheda").forEach((s) => { s.inert = bloccata; s.classList.toggle("eh-spento", bloccata); });
   if ($("#crm-trovata")) morph($("#crm-trovata"), crmStriscia());
   // (utente 2026-12-02) responsabile e partecipanti nella scheda della fiera al centro (come nel pannello), non nello stato
-  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? "" : righePersone(r.persone));
+  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? "" : (direzione() ? `<div class="eh-dir-persone"><div>${righePersone(r.persone, r.senza)}</div>${responsabileDirHTML(r)}</div>` : righePersone(r.persone, r.senza)));
   if ($("#cartelle")) morph($("#cartelle"), cartelleHTML());          // il percorso arriva quando il pannello le ha create
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
@@ -1657,6 +1687,7 @@ function aggiornaLato() {
         // (utente 2026-11-30) lo stato della fiera si cambia anche da qui, come nel pannello del marketing
         ? `<div class="eh-isc"><span class="et">${esc(t("stato_fiera"))}</span><span class="eh-isc-dx">${r.motivo_archivio === "conclusa" ? sigla({ l: "mu", t: t("pill_conclusa") }) : ""}<button class="pul medio eh-isc-pul" data-campo="isc-${esc(r.id)}" data-isc-tendina="1" data-v="${esc(r.iscrizione || "iscritta")}"><span>${esc(t(r.iscrizione === "attesa" ? "pill_attesa" : "pill_iscritta"))}</span>${ic("giu")}</button></span></div>`
         : `<div class="eh-riga"><span>${esc(t("stato_fiera"))}: <b>${esc(t("sf_" + (r.fase === "archiviata" ? (r.motivo_archivio || "manuale") : r.fase === "proposta" ? "proposta" : (r.iscrizione === "attesa" ? "attesa" : "iscritta"))))}</b></span></div>`}
+      ${!nuova && direzione() ? decisioneDirHTML(r) : ""}
       ${!nuova && r.materiali_aperti ? `<div class="eh-isc"><span class="et">${esc(t("lavorazione"))}</span><span class="eh-isc-dx">${lavoroHTML(r)}</span></div>` : ""}
       ${!nuova && r.approvazione === "proposta" ? `<div class="avviso l-acc"><div class="testo">${esc(t("proposta_testo"))}</div></div>` : ""}
       ${bocciata ? `<div class="avviso l-ko"><div class="testo">${esc(t("bocciata_testo"))}${motivo ? `<b style="margin-top:6px">${esc(t("motivo", { testo: motivo }))}</b>` : ""}</div></div>` : ""}
@@ -1683,6 +1714,106 @@ function aggiornaLato() {
       ${bloccata ? "" : `<div class="eh-commento"><span class="campo eh-area"><textarea id="commento" placeholder="${esc(t("commento_segnaposto"))}">${esc(bozzaCommento)}</textarea></span>
       <button class="pul medio" id="b-commento">${ic("commento")}<span>${esc(t("commento_invia"))}</span></button></div>`}`}</div>`);
   disegnaBarra();
+}
+
+/* ---------------------------------------------------------------------------------------- direzione (2026-12-02) */
+// "Cambia responsabile" / "Assegna responsabile" a destra delle persone della fiera (scheda della fiera)
+function responsabileDirHTML(r) {
+  return `<button class="pul medio${ST._dirInCorso ? " in-corso" : ""}" data-resp-dir="${esc(r.id)}" data-campo="dir-resp-${esc(r.id)}">${ic("utente")}<span>${esc(t(r.senza ? "dir_resp_assegna" : "dir_resp_cambia"))}</span>${ic("giu")}</button>`;
+}
+// la decisione su una proposta (Boccia / Approva ▾) o su una bocciata (Rimetti fra le proposte), nello stato della fiera
+function decisioneDirHTML(r) {
+  if (r.approvazione !== "proposta" && r.approvazione !== "bocciata") return "";
+  const pul = r.approvazione === "proposta"
+    ? `<button class="pul medio${ST._dirInCorso ? " in-corso" : ""}" data-dir-boccia="${esc(r.id)}">${ic("chiudi")}<span>${esc(t("dir_boccia"))}</span></button>
+       <button class="pul principale medio${ST._dirInCorso ? " in-corso" : ""}" data-dir-approva="${esc(r.id)}" data-campo="dir-appr-${esc(r.id)}">${ic("ok")}<span>${esc(t("dir_approva"))}</span>${ic("giu")}</button>`
+    : `<button class="pul medio${ST._dirInCorso ? " in-corso" : ""}" data-dir-rimetti="${esc(r.id)}">${ic("aggiorna")}<span>${esc(t("dir_rimetti"))}</span></button>`;
+  return `<div class="eh-isc"><span class="et">${esc(t("dir_decisione"))}</span><span class="eh-isc-dx">${pul}</span></div>`;
+}
+const CAMPI_APPR = ["approvazione", "fase", "iscrizione", "motivo_archivio", "bloccata", "archiviata", "materiali_aperti"];
+// approva (iscritta / in lista d'attesa), boccia (col motivo) o rimette fra le proposte: SUBITO sullo schermo (stato ed
+// evento in cronologia), poi il motore; se dice di no si torna com'era e lo si dice (REGOLE 30)
+async function approvazioneDir(esito, iscrizione) {
+  const rq = ST.richiesta;
+  if (!rq || !rq.id || ST._dirInCorso) return;
+  let motivo = "";
+  if (esito === "bocciata") {
+    const v = await dialogo({ tipo: "domanda", titolo: t("dir_boccia_titolo"), testo: t("dir_boccia_testo"), campo: "", si: t("dir_boccia") });
+    if (v === null || v === false || !String(v).trim()) return;
+    motivo = String(v).trim();
+  }
+  if (ST._dirInCorso || ST.richiesta !== rq) return;
+  ST._dirInCorso = true;
+  const prima = {}; CAMPI_APPR.forEach((k) => { prima[k] = rq[k]; });
+  Object.assign(rq, esito === "approvata" ? { approvazione: "", fase: "attiva", iscrizione, motivo_archivio: "", bloccata: false, archiviata: false, materiali_aperti: iscrizione === "iscritta" }
+    : esito === "bocciata" ? { approvazione: "bocciata", fase: "archiviata", motivo_archivio: "non_approvata", bloccata: true, archiviata: true, materiali_aperti: false }
+    : { approvazione: "proposta", fase: "proposta", motivo_archivio: "", bloccata: false, archiviata: false, materiali_aperti: false });
+  const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo: "approvazione", esito, testo: motivo, materiale: esito === "approvata" ? iscrizione : "",
+    chi: ST.io.commerciale.nome, quando: new Date().toISOString() };
+  ST.inAttesa.push(locale); ST.eventi = ST.eventi.concat([locale]);
+  aggiornaLato();
+  try {
+    try { await chiama("approvazione", { id: rq.id, esito, motivo, iscrizione: iscrizione || "", op: nuovoOp() }); }
+    catch (e) {
+      if (e.codice !== "risposta") {
+        Object.assign(rq, prima); ST.inAttesa = ST.inAttesa.filter((x) => x !== locale);
+        if (ST.richiesta === rq) { ST.eventi = ST.eventi.filter((x) => x !== locale); aggiornaLato(); }
+        avvisaErrore(e); return;
+      }
+    }
+    try {
+      const j = await chiama("leggi", { id: rq.id });
+      if (ST.richiesta === rq) {
+        aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi);
+        if ($("#sez-materiali")) morph($("#sez-materiali"), materialiSezioneHTML(leggiModulo()));    // approvata e iscritta: si aprono i materiali
+        aggiornaFile(); aggiornaLato();
+      }
+    } catch (e) { _rileggi = true; }
+    aggiornaElenco();
+  } finally { ST._dirInCorso = false; if (ST.richiesta === rq) aggiornaLato(); }
+}
+// la tendina dei commerciali (per nome; omonimi con l'email accanto, REGOLE 27) e, se c'è un responsabile, "Nessuno"
+function sceltaResponsabile(pul) {
+  const rq = ST.richiesta;
+  if (!rq || !rq.id || ST._dirInCorso) return;
+  const cs = (ST.io && ST.io.commerciali) || [], attuale = rq.senza ? "" : (rq.persone || [])[0] || "";
+  const doppi = new Set(cs.filter((c) => cs.filter((x) => x.nome === c.nome).length > 1).map((c) => c.nome));
+  const scelte = cs.filter((c) => doppi.has(c.nome) || c.nome !== attuale).map((c) => [c.email, c.nome + (doppi.has(c.nome) ? " · " + c.email : ""), false]);
+  if (!rq.senza) scelte.push(["nessuno", t("dir_resp_nessuno"), false]);
+  apriTendina(pul, { scelte }, (v) => cambiaResponsabileDir(v));
+}
+async function cambiaResponsabileDir(v) {
+  const rq = ST.richiesta;
+  if (!rq || !rq.id || ST._dirInCorso) return;
+  const nessuno = v === "nessuno", c = nessuno ? null : ((ST.io && ST.io.commerciali) || []).find((x) => x.email === v);
+  if (!nessuno && !c) return;
+  const prima = rq.senza ? "" : (rq.persone || [])[0] || "";
+  if (nessuno && !(await domanda(t("dir_resp_tolto_titolo"), t("dir_resp_tolto_testo", { nome: prima }), t("dir_resp_tolto_si")))) return;
+  if (ST._dirInCorso || ST.richiesta !== rq) return;
+  ST._dirInCorso = true;
+  const primaP = rq.persone, primaS = rq.senza, altri = (rq.persone || []).slice(rq.senza ? 0 : 1);
+  // SUBITO: il nuovo responsabile in testa, quello di prima fra i partecipanti (con "Nessuno" la fiera resta senza)
+  if (nessuno) { rq.persone = altri; rq.senza = true; }
+  else { rq.persone = [c.nome].concat(altri.filter((n) => n !== c.nome), prima && prima !== c.nome ? [prima] : []); rq.senza = false; }
+  const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo: "responsabile", testo: nessuno ? "" : c.nome, esito: prima,
+    chi: ST.io.commerciale.nome, quando: new Date().toISOString() };
+  ST.inAttesa.push(locale); ST.eventi = ST.eventi.concat([locale]);
+  aggiornaLato();
+  try {
+    try { await chiama("responsabile", nessuno ? { id: rq.id, nessuno: true, op: nuovoOp() } : { id: rq.id, email: c.email, op: nuovoOp() }); }
+    catch (e) {
+      if (e.codice !== "risposta") {
+        rq.persone = primaP; rq.senza = primaS; ST.inAttesa = ST.inAttesa.filter((x) => x !== locale);
+        if (ST.richiesta === rq) { ST.eventi = ST.eventi.filter((x) => x !== locale); aggiornaLato(); }
+        avvisaErrore(e); return;
+      }
+    }
+    try {
+      const j = await chiama("leggi", { id: rq.id });
+      if (ST.richiesta === rq) { aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile(); aggiornaLato(); }
+    } catch (e) { _rileggi = true; }
+    aggiornaElenco();
+  } finally { ST._dirInCorso = false; if (ST.richiesta === rq) aggiornaLato(); }
 }
 
 /* ---------------------------------------------------------------------------------------- azioni */
@@ -1772,7 +1903,7 @@ async function partecipa(id, b) {
       ST.io.tutte = (ST.io.tutte || []).map((r) => (r.id === id ? Object.assign({}, r, { tua: true }) : r));
     } else applicaIo(await chiama("io", { completo: true }));
     segnaVisto(id, (ST.dettagli[id] || {}).eventi);
-    if (ST.vista === "tutte") ST.vista = "mie";      // dal calendario si torna al calendario
+    if (ST.vista === "tutte" && !direzione()) ST.vista = "mie";      // dal calendario si torna al calendario (la direzione resta su Tutte)
     disegnaElenco();
     await apriRichiesta(id);
     aggiornaElenco();
@@ -1829,7 +1960,8 @@ async function controllaNovita() {
     const d = id && ST.dettagli[id];
     if (d) {
       ST.eventi = conAttesa(id, d.eventi); ST.richiesta.stato = d.richiesta.stato; ST.richiesta.aggiornata = d.richiesta.aggiornata;
-      ST.richiesta.persone = d.richiesta.persone;   // chi è entrato o uscito nel frattempo
+      const primaPers = JSON.stringify([ST.richiesta.persone, !!ST.richiesta.senza]);
+      ST.richiesta.persone = d.richiesta.persone; ST.richiesta.senza = d.richiesta.senza;   // chi è entrato o uscito nel frattempo
       const primaAppr = ST.richiesta.approvazione;
       ST.richiesta.approvazione = d.richiesta.approvazione; ST.richiesta.archiviata = d.richiesta.archiviata;   // approvata o no nel frattempo
       const primaServer = ST.richiesta.server; ST.richiesta.server = d.richiesta.server;           // cartelle create nel frattempo
@@ -1840,7 +1972,7 @@ async function controllaNovita() {
       segnaVisto(id, ST.eventi);                  // arrivate mentre la si guarda: segnate ora, viste all'uscita
       moduloDeiColleghi();
       aggiornaFile();
-      if (primaAppr !== ST.richiesta.approvazione || primaServer !== ST.richiesta.server
+      if (primaAppr !== ST.richiesta.approvazione || primaServer !== ST.richiesta.server || primaPers !== JSON.stringify([ST.richiesta.persone, !!ST.richiesta.senza])
         || primaFase !== ST.richiesta.fase + "|" + ST.richiesta.iscrizione + "|" + ST.richiesta.motivo_archivio) aggiornaLato();
     }
   } catch (e) {
@@ -2063,6 +2195,15 @@ function lega() {
     const el_ = el.closest("[data-elimina]"); if (el_) { eliminaFiera(el_.dataset.elimina); return; }
     const la = el.closest("[data-lascia]"); if (la) { lasciaFiera(la.dataset.lascia); return; }
     const pa = el.closest("[data-partecipa]"); if (pa) { partecipa(pa.dataset.partecipa, pa); return; }
+    // (2026-12-02) DIREZIONE: scheda di Tutte le fiere, Proposte / Attive / Archiviate, decisione e responsabile
+    const en = el.closest("[data-entra-fiera]"); if (en) { apriDaTutte(en.dataset.entraFiera); return; }
+    const cst = el.closest('[data-int="cassettot"] button');
+    if (cst) { const i = scegliInterruttore(cst.closest("[data-int]"), cst); if (i !== null) { ST.cassettoT = CASSETTI[i]; setTimeout(disegnaElenco, 180); } return; }
+    const dap = el.closest("#p-richiesta [data-dir-approva]");
+    if (dap) { nascondiSuggerimento(); apriTendina(dap, { scelte: [["iscritta", t("dir_appr_iscritta"), false], ["attesa", t("dir_appr_attesa"), false]] }, (v) => approvazioneDir("approvata", v)); return; }
+    if (el.closest("#p-richiesta [data-dir-boccia]")) { nascondiSuggerimento(); approvazioneDir("bocciata"); return; }
+    if (el.closest("#p-richiesta [data-dir-rimetti]")) { nascondiSuggerimento(); approvazioneDir("proposta"); return; }
+    const rsd = el.closest("#p-richiesta [data-resp-dir]"); if (rsd) { nascondiSuggerimento(); sceltaResponsabile(rsd); return; }
     // il CRM (2026-11-30): Expo Hub | CRM, scegli dal CRM, "Non è nel CRM", riprova
     const dv = el.closest('[data-int="dettvista"] button');
     if (dv) { const i = scegliInterruttore(dv.closest("[data-int]"), dv); if (i !== null) { ST.vistaDett = i === 1 ? "crm" : "expohub"; nascondiSuggerimento();
