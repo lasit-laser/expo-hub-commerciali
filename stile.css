@@ -534,3 +534,8 @@ html.scuro .eh-dato.manca { background: var(--c-fondo_warn); }
 
 /* (utente 2026-12-02) la campanella grande come nel pannello */
 .eh-campanella i.svg svg { width: 1.15em; height: 1.15em; }
+
+/* (utente 2026-12-02) il verde della checklist (barra e spunte) = il verde menta del calendario (COLORI_FIERE[2]);
+   la spunta scura, perché bianca su un verde così chiaro non si leggeva */
+.eh-check-barra span { background: #7FDCC0 !important; }
+html .eh-check.fatto .spunta, html.scuro .eh-check.fatto .spunta { border-color: #7FDCC0; background: #7FDCC0; color: #0C4A38; }
