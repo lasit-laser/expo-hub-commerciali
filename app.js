@@ -716,7 +716,7 @@ function cosaEvento(e, materiali) {
   const marketing = e.chi === "marketing" || e.chi === "Marketing";
   const nomeMat = (id) => { const m = (materiali || []).find((x) => x.id === id); return m ? t("tipo_" + m.tipo) : ""; };
   return e.tipo === "creata" ? (marketing ? (e.testo ? t("ev_creata_mkt", { nome: e.testo }) : t("ev_creata_mkt0")) : t("ev_creata")) : e.tipo === "aggiornata" ? t("ev_aggiornata", { cosa: cosaAggiornata(e) })
-      : e.tipo === "file" ? t("ev_file", { nome: e.file_nome }) : e.tipo === "stato" ? t("ev_stato", { stato: t("stato_" + e.testo) })
+      : e.tipo === "file" ? t("ev_file", { nome: e.file_nome }) : e.tipo === "file_tolto" ? t("ev_file_tolto", { nome: e.testo }) : e.tipo === "stato" ? t("ev_stato", { stato: t("stato_" + e.testo) })
       : e.tipo === "versione" ? t("ev_versione", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "revisione" ? t(e.esito === "approvata" ? "ev_rev_ok" : "ev_rev_mod", { n: e.versione, mat: nomeMat(e.materiale) }) + (e.testo ? `\n${e.testo}` : "")
       : e.tipo === "partecipa" ? t("ev_partecipa") : e.tipo === "uscita" ? t("ev_uscita")
@@ -1178,8 +1178,11 @@ function documentiHTML() {
   const arrivati = new Set(nelServer.map((e) => String(e.file_nome)).concat(inArrivo.map((e) => (CARTELLE[+e.materiale] || "") + " › " + e.file_nome)));
   const suDrive = ST.caricamenti.filter((c) => c.categoria === "transito" && c.stato !== "ok" && (c.per === ST.richiesta || (c.rid && ST.richiesta && c.rid === ST.richiesta.id))
     && !(c.stato === "errore" && arrivati.has((CARTELLE[+c.materiale] || "") + " › " + c.nome)));
-  const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") })))
-    .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }))))
+  // (utente 2026-12-02) il CESTINO accanto ai file caricati da ME: via dal server (nel cestino di FIERE) e da Expo Hub
+  const mio = (e) => ST.io && ST.io.commerciale && e.chi === ST.io.commerciale.nome;
+  const cestino = (e) => mio(e) ? `<button class="eh-togli" data-togli-file="${esc(e.id)}" data-tip="${esc(t("togli_tip"))}" aria-label="${esc(t("togli_tip"))}">${ic("cestino")}</button>` : "";
+  const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") }) + cestino(e)))
+    .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }) + cestino(e))))
     .concat(suDrive.map((c) => riga((CARTELLE[+c.materiale] || "") + " › " + c.nome, c.dimensione,
       c.stato === "su" ? `<div class="eh-avanzamento" title="${esc(t("server_su", { p: Math.round(c.p * 100) }))}"><div style="transform:scaleX(${c.p.toFixed(3)})"></div></div>`
       : c.stato === "coda" ? sigla({ l: "mu", t: t(c.rid ? "doc_in_coda" : "server_coda") })
@@ -1378,6 +1381,16 @@ function letturaHTML() {
     : L.stato === "niente" ? `<div class="eh-lettura l-mu">${ic("info")}<span>${esc(t("lettura_niente"))}</span></div>`
     : `<div class="eh-lettura l-warn">${ic("avviso")}<span>${esc(t(L.limite ? "lettura_limite" : "lettura_errore"))}</span></div>`;
   return riga + non;
+}
+async function togliFile(rid, evento) {
+  const e = ST.eventi.find((x) => x.id === evento);
+  const nome = e ? (e.categoria === "transito" ? (CARTELLE[+e.materiale] || "") + " › " + e.file_nome : e.file_nome) : "";
+  if (!(await domanda(t("togli_titolo"), t("togli_testo", { nome }), t("togli_si")))) return;
+  try {
+    await chiama("togli_file", { id: rid, evento, op: Math.random().toString(36).slice(2) });
+    const j = await chiama("leggi", { id: rid });
+    if (ST.richiesta && ST.richiesta.id === rid) { ST.eventi = conAttesa(rid, j.eventi); aggiornaFile(); }
+  } catch (err) { avvisoBarra(err.message || t("err_rete")); }
 }
 async function carica(voce) {
   const rid = voce.rid;                                // la fiera del file, fissata quando è stato scelto
@@ -1862,6 +1875,9 @@ function lega() {
     if (tm) { const i = scegliInterruttore(tm.closest("[data-int]"), tm); if (i !== null) scegliTema(i === 1); return; }
     const fl = el.closest("#p-elenco [data-filtro]"); if (fl) { ST.filtro = fl.dataset.filtro || null; disegnaElenco(); return; }
     // la campanella (2026-12-01)
+    // (utente 2026-12-02) il cestino accanto a un file: conferma, poi via dal server e da Expo Hub
+    const tf = el.closest("[data-togli-file]");
+    if (tf && ST.richiesta && ST.richiesta.id) { togliFile(ST.richiesta.id, tf.dataset.togliFile); return; }
     // (utente 2026-12-02) "non caricato": un clic riprova il caricamento di quel file
     const rp = el.closest("[data-riprova]");
     if (rp) { const v = ST.caricamenti.find((x) => x.id === rp.dataset.riprova); if (v && v.stato === "errore" && v.rid) { carica(v).catch(() => {}); aggiornaFile(); } return; }
