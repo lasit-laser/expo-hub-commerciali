@@ -597,3 +597,21 @@ html .eh-check.fatto .spunta, html.scuro .eh-check.fatto .spunta { border-color:
    colonna (anche vuota), così le etichette "sul server" restano allineate in colonna */
 .eh-file:has(.eh-togli) > .eh-file-riga { grid-template-columns: 16px minmax(0, 1fr) auto auto 28px; }
 .eh-file-riga > .eh-togli { margin-left: -4px; }
+
+/* ============================================================ (utente 2026-12-02) UN SOLO VERDE: il verde MENTA
+   della barra della checklist (#7FDCC0) al posto di tutti i verdi; dove due verdi stanno uno sull'altro (etichette
+   "sul server", "consegnati", tondi, spunte) la scritta è il menta SCURO (#0F6B50), per staccarla dal fondo. */
+:root { --c-ok: #0F6B50; --c-fondo_ok: #7FDCC0; --c-menta: #7FDCC0; --c-menta_scuro: #0F6B50; }
+.l-ok { color: #0F6B50; background: #7FDCC0; box-shadow: inset 0 0 0 1px #5EC6A6; }
+.numero.l-ok, .tessera.l-ok { background: #7FDCC0; color: #0F6B50; border-color: #5EC6A6; }
+.eh-punto.l-ok, .acceso > .levetta, .eh-check-barra span { background: #7FDCC0 !important; }
+.passo-rd.fatto .badge { background: #7FDCC0; color: #0F6B50; }
+.interruttore-rd.acceso { background: #7FDCC0; border-color: #5EC6A6; color: #0F6B50; }
+.eh-cal .voce-cal.scadenza.fatta, .eh-mese-piccolo .gg span.ok { background: #7FDCC0; color: #0F6B50; box-shadow: inset 0 0 0 1px #5EC6A6; }
+.eh-legenda i.q.ok { background: #7FDCC0; box-shadow: inset 0 0 0 1px #5EC6A6; }
+/* le righe intere (es. fiera trovata nel CRM): lo stesso menta, ma leggero, se no copre il testo */
+.eh-crm-riga.l-ok { background: #7FDCC03D; } .eh-crm-riga.l-ok > i { color: #0F6B50; }
+html.scuro .l-ok, html.scuro .numero.l-ok, html.scuro .tessera.l-ok, html.scuro .eh-cal .voce-cal.scadenza.fatta,
+html.scuro .eh-mese-piccolo .gg span.ok, html.scuro .interruttore-rd.acceso { background: #1F5A49; color: #7FDCC0; box-shadow: inset 0 0 0 1px #7FDCC055; }
+html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
+.barra .pieno.verde { background: #7FDCC0; }   /* anche le barre "piene" del kit: il menta */

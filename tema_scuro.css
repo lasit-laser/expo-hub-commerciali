@@ -43,8 +43,8 @@ html.scuro {
   --c-scorri_traccia: #13284A;
   --c-scorri: #4E6A90;
   --c-scorri_su: #7090BA;
-  --c-ok: #5BD199;
-  --c-fondo_ok: #123A2C;
+  --c-ok: #7FDCC0;            /* (utente 2026-12-02) il verde menta */
+  --c-fondo_ok: #1F5A49;
   --c-quota_piena: #2BC36B;
   --c-cerchio_numero: #1F3D66;
   --c-warn: #F2BC5B;
