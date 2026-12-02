@@ -618,3 +618,11 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 
 /* (utente 2026-12-02) l'etichetta IA dentro un campo compilato leggendo i documenti (a destra, centrata sul campo) */
 .eh-letto.eh-ia { margin-left: 0; font-size: 10.5px; }
+
+/* (utente 2026-12-02) il riquadro del materiale con una GERARCHIA di spazi: la riga dello stato e la sua conversazione
+   (domande del marketing, risposte) stanno insieme, 10 (prima 0: si toccavano); i messaggi fra loro 6; i gruppi del
+   riquadro (stato e conversazione, misure e scadenza, pulsanti) 12 */
+.eh-mat-breve .eh-mat-corpo { gap: 12px; }
+.eh-mat-breve .eh-mat-corpo [data-fase] { display: flex; flex-direction: column; gap: 10px; }
+.eh-mat-breve .eh-mat-corpo [data-fase] > * { margin: 0; }
+.eh-mat-breve .eh-filo { gap: 6px; }

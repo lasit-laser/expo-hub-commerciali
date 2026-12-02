@@ -614,6 +614,12 @@ function faseMatHTML(id) {
 async function rispondiInfo(materiale) {
   const rq = ST.richiesta, el = $(`[data-risposta-testo="${CSS.escape(materiale)}"]`), testo = el ? el.value.trim() : "";
   if (!rq || !rq.id || !testo) { if (el) el.focus(); return; }
+  // (utente 2026-12-02) una risposta alla volta: un secondo clic durante l'invio la mandava DUE volte
+  ST._rispondo = ST._rispondo || {};
+  if (ST._rispondo[materiale]) return;
+  ST._rispondo[materiale] = true;
+  const pul = $(`[data-rispondi="${CSS.escape(materiale)}"]`);
+  if (pul) { pul.disabled = true; pul.classList.add("occupato"); }
   try {
     await chiama("risposta_info", { id: rq.id, materiale, testo, op: nuovoOp() });
     el.value = "";
@@ -628,6 +634,7 @@ async function rispondiInfo(materiale) {
     } else _rileggi = true;
     aggiornaElenco();
   } catch (e) { avvisaErrore(e); }
+  finally { ST._rispondo[materiale] = false; if (pul) { pul.disabled = false; pul.classList.remove("occupato"); } }
 }
 // (utente 2026-12-01) lo stato di un materiale scelto dal commerciale: subito sullo schermo, poi la rilettura dal motore
 const STATI_MAT = ["inviata", "in_lavorazione", "in_revisione", "approvata", "consegnata"];
