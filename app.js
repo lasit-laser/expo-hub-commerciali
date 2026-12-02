@@ -2237,7 +2237,19 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 // beforeinstallprompt); un clic apre la finestra d'installazione di Chrome, che mette l'icona sul desktop e nel menu
 // Start. Se l'app c'è già il pulsante non compare: nessuna pagina può ricreare da sola un'icona cancellata.
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); _installa = e; disegnaBarra(); });
-window.addEventListener("appinstalled", () => { _installa = null; disegnaBarra(); });
+window.addEventListener("appinstalled", () => { _installa = null; disegnaBarra(); dopoInstallazione(); });
+// (utente 2026-12-02) installata l'app (dal pulsante o dal menu del browser), si installa anche il file per aprire le
+// cartelle del server: si scarica SUBITO e una finestra dice l'ultimo passo (doppio clic, Sì, OK: lo chiede Windows,
+// nessuna pagina può farlo da sola), col pulsante per riscaricarlo
+function scaricaFileCartelle() {
+  const a = document.createElement("a"); a.href = "apri-cartelle-expohub.reg"; a.download = "";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function dopoInstallazione() {
+  try { scaricaFileCartelle(); } catch (e) { /* lo riscarica il pulsante della finestra */ }
+  dialogo({ tipo: "avviso", titolo: t("inst_cartelle_titolo"), testo: t("inst_cartelle_testo"), si: t("cartelle_no_scarica") })
+    .then((si) => { if (si) scaricaFileCartelle(); });
+}
 async function installaApp() {
   const e = _installa;
   if (!e) return;
