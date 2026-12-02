@@ -570,3 +570,10 @@ html .eh-check.fatto .spunta, html.scuro .eh-check.fatto .spunta { border-color:
 .eh-mat-breve .eh-mat-testa .pul { align-self: center; }
 /* un riquadro vuoto (allegati che non ci sono) non conta come riga: prima raddoppiava lo spazio sopra i pulsanti */
 .eh-mat-corpo > .eh-allegati:not(:has(*)) { display: none; }
+
+/* (utente 2026-12-02) il NUMERO delle notifiche: un pallino sull'angolo in alto a destra della campanella. Il kit mette
+   ogni ".pul > span" in position: relative (regola più forte di .eh-num-camp): il pallino finiva FUORI dal pulsante,
+   a destra. Qui con la stessa forza del kit e numero al centro del pallino */
+.pul.eh-campanella > .eh-num-camp { position: absolute; top: -6px; right: -6px; display: inline-flex; align-items: center;
+  justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; line-height: 1;
+  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; }
