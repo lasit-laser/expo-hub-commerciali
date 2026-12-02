@@ -1173,7 +1173,11 @@ function documentiHTML() {
   const riga = (nome, peso_, coda) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(nome)}</span><span class="peso">${esc(peso(peso_))}</span>${coda}</div>`;
   // di passaggio su Drive (già caricati, in attesa del PC del marketing) e quelli che stanno salendo su Drive
   const inArrivo = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === "transito");
-  const suDrive = ST.caricamenti.filter((c) => c.categoria === "transito" && c.stato !== "ok" && (c.per === ST.richiesta || (c.rid && ST.richiesta && c.rid === ST.richiesta.id)));
+  // (utente 2026-12-02) un tentativo FALLITO di un file che poi è arrivato (ritrascinato o riprovato) non si mostra più:
+  // prima restava "non caricato" accanto alla riga buona
+  const arrivati = new Set(nelServer.map((e) => String(e.file_nome)).concat(inArrivo.map((e) => (CARTELLE[+e.materiale] || "") + " › " + e.file_nome)));
+  const suDrive = ST.caricamenti.filter((c) => c.categoria === "transito" && c.stato !== "ok" && (c.per === ST.richiesta || (c.rid && ST.richiesta && c.rid === ST.richiesta.id))
+    && !(c.stato === "errore" && arrivati.has((CARTELLE[+c.materiale] || "") + " › " + c.nome)));
   const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") })))
     .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }))))
     .concat(suDrive.map((c) => riga((CARTELLE[+c.materiale] || "") + " › " + c.nome, c.dimensione,
