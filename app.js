@@ -1161,9 +1161,9 @@ function cartelleHTML() {
     return r.server ? `<a class="eh-cartella${sola}" data-cartella-i="${i}" href="${esc(linkCartella(r.server + "\\" + n))}" title="${esc(r.server + "\\" + n)}">${dentro}</a>`
       : `<span class="eh-cartella${sola}" data-cartella-i="${i}">${dentro}</span>`;
   }).join("");
-  const aiuto = spenta ? "" : `<div class="eh-cartelle-aiuto">${esc(t(r.id ? "cartelle_trascina" : "cartelle_trascina_nuova"))}`
-    + (r.server ? `<br>${esc(t("cartelle_aiuto"))} <a href="apri-cartelle-expohub.reg" download>${esc(t("cartelle_attiva"))}</a>` : "") + `</div>`;
-  return `<div class="eh-cartelle">${tessere}</div>${aiuto}`;
+  // (utente 2026-12-02) niente testo sotto le cartelle: il file per aprirle lo propone già il clic su una cartella
+  // che non si apre (cartelle_no_titolo)
+  return `<div class="eh-cartelle">${tessere}</div>`;
 }
 // i documenti della fiera: quelli nelle cartelle del server (registrati dal servizio o dal pannello), quelli che
 // stanno partendo, e quelli caricati prima su Drive (finché ci sono)
@@ -1178,7 +1178,8 @@ function documentiHTML() {
     .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }))))
     .concat(suDrive.map((c) => riga((CARTELLE[+c.materiale] || "") + " › " + c.nome, c.dimensione,
       c.stato === "su" ? `<div class="eh-avanzamento" title="${esc(t("server_su", { p: Math.round(c.p * 100) }))}"><div style="transform:scaleX(${c.p.toFixed(3)})"></div></div>`
-      : c.stato === "coda" ? sigla({ l: "mu", t: t(c.rid ? "doc_in_coda" : "server_coda") }) : sigla({ l: "ko", t: t("server_errore") }))))
+      : c.stato === "coda" ? sigla({ l: "mu", t: t(c.rid ? "doc_in_coda" : "server_coda") })
+      : `<button class="eh-riprova" data-riprova="${esc(c.id)}" data-tip="${esc([c.errore, t("riprova_tip")].filter(Boolean).join("\n"))}">${sigla({ l: "ko", t: t("server_errore") })}</button>`)))
     .concat(mieiSuServer().map((v) => riga(CARTELLE[v.cartella] + " › " + v.nome, v.dimensione,
       v.stato === "su" ? `<div class="eh-avanzamento" title="${esc(t("server_su", { p: Math.round(v.p * 100) }))}"><div style="transform:scaleX(${v.p.toFixed(3)})"></div></div>`
       : v.stato === "coda" ? sigla({ l: "mu", t: t("server_coda") }) : v.stato === "spento" ? sigla({ l: "warn", t: t("server_non_attivo") })
@@ -1383,7 +1384,12 @@ async function carica(voce) {
 }
 async function caricaDavvero(voce, rid) {
   let esito = null;
+  voce.errore = "";
   try {
+    // (utente 2026-12-02) un file trascinato da un allegato di Outlook o da un'anteprima ha nome e grandezza ma NON si
+    // legge: si prova subito, e il motivo si dice (prima solo "non caricato")
+    try { await voce.file.slice(0, Math.min(1024, voce.dimensione || 0)).arrayBuffer(); }
+    catch (e0) { const err = new Error(t("err_illeggibile")); err.codice = "illeggibile"; throw err; }
     const { sessione } = await chiama("inizia_file", { id: rid, nome: voce.nome, tipo: voce.file.type || "application/octet-stream",
       dimensione: voce.dimensione, categoria: voce.categoria, materiale: voce.materiale, origine: location.origin });
     const pezzo = (EXPO.pezzo_mb || 32) * 1024 * 1024;
@@ -1405,6 +1411,7 @@ async function caricaDavvero(voce, rid) {
     voce.stato = "ok";
   } catch (e) {
     voce.stato = "errore";
+    voce.errore = (e && e.message) || t("err_rete");
     aggiornaFile();
     throw e;
   }
@@ -1851,6 +1858,9 @@ function lega() {
     if (tm) { const i = scegliInterruttore(tm.closest("[data-int]"), tm); if (i !== null) scegliTema(i === 1); return; }
     const fl = el.closest("#p-elenco [data-filtro]"); if (fl) { ST.filtro = fl.dataset.filtro || null; disegnaElenco(); return; }
     // la campanella (2026-12-01)
+    // (utente 2026-12-02) "non caricato": un clic riprova il caricamento di quel file
+    const rp = el.closest("[data-riprova]");
+    if (rp) { const v = ST.caricamenti.find((x) => x.id === rp.dataset.riprova); if (v && v.stato === "errore" && v.rid) { carica(v).catch(() => {}); aggiornaFile(); } return; }
     if (el.closest("#b-campanella")) { nascondiSuggerimento(); _campanella = !_campanella; disegnaBarra(); disegnaCampanella(); return; }
     if (el.closest("#b-tutte-lette")) { tutteLette(); return; }
     const nt = el.closest("[data-notifica]"); if (nt) { apriDallaCampanella(nt.dataset.notifica, nt.dataset.ev); return; }
