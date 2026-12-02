@@ -871,6 +871,16 @@ function versioniDi(materiale) {
       files: ST.eventi.filter((x) => x.tipo === "file" && x.categoria === "consegna" && x.materiale === materiale && Number(x.versione) === n) };
   }).sort((a, b) => b.n - a.n);
 }
+// (utente 2026-12-02) "Apri" su un file consegnato: la copia SUL SERVER (Grafiche consegnate), col link expohub:// come
+// le cartelle (VPN e file per aprire le cartelle ci sono sempre); senza cartella sul server, Drive
+function apriConsegna(f) {
+  const r = ST.richiesta || {};
+  if (r.server) {
+    const p = r.server + "\\" + (f.server || "Grafiche consegnate\\" + f.file_nome);
+    return `<a class="eh-apri" href="${esc(linkCartella(p))}" data-tip="${esc(t("ver_apri_tip"))}"><span>${esc(t("ver_apri"))}</span>${ic("avanti")}</a>`;
+  }
+  return `<a class="eh-apri" href="${esc(f.link)}" target="_blank" rel="noopener"><span>${esc(t("ver_apri"))}</span>${ic("avanti")}</a>`;
+}
 function versioniHTML(materiale) {
   const ver = versioniDi(materiale);
   if (!ver.length) return "";
@@ -879,7 +889,7 @@ function versioniHTML(materiale) {
     const pill = v.esito === "approvata" ? sigla({ l: "ok", t: t("ver_approvata") }) : v.esito === "modifiche" ? sigla({ l: "warn", t: t("ver_mod_chieste") })
       : v.n === ultima ? sigla({ l: "acc", t: t("ver_da_rivedere") }) : sigla({ l: "mu", t: t("ver_superata") });
     const files = v.files.map((f) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(f.file_nome)}</span><span class="peso">${esc(peso(f.dimensione))}</span>
-      <a class="eh-apri" href="${esc(f.link)}" target="_blank" rel="noopener"><span>${esc(t("ver_apri"))}</span>${ic("avanti")}</a></div>`).join("");
+      ${apriConsegna(f)}</div>`).join("");
     const azioni = v.n === ultima && !v.esito ? `<div class="eh-azioni" style="justify-content:flex-end">
       <button class="pul medio" data-modifiche="${esc(materiale)}" data-ver="${v.n}">${ic("commento")}<span>${esc(t("ver_modifiche"))}</span></button>
       <button class="pul principale medio" data-approva="${esc(materiale)}" data-ver="${v.n}">${ic("ok")}<span>${esc(t("ver_approva"))}</span></button></div>` : "";
