@@ -57,7 +57,7 @@ i[data-ic].svg svg { display: block; width: 1em; height: 1em; }
 .eh-carta .corpo { display: flex; flex-direction: column; gap: 8px; }
 /* Tutte le fiere: le carte delle fiere non proprie non si aprono (solo "Partecipa", in fondo a destra) */
 .eh-carta.eh-ferma { cursor: default; }
-.eh-carta-piede { display: flex; justify-content: flex-end; align-items: center; margin-top: 4px; min-height: 36px; }
+.eh-carta-piede { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 4px; min-height: 36px; }
 /* cronologia: il testo arriva tradotto nella lingua di chi legge */
 .eh-evento .chi .eh-tradotto { margin-left: 6px; font-style: italic; }
 /* il cestino sulla carta (utente 2026-11-26): discreto, rosso al passaggio del mouse */

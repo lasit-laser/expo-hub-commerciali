@@ -159,7 +159,9 @@ function disegnaBarra() {
   const c = ST.io && ST.io.commerciale;
   // (utente 2026-11-27) tre colonne come la barra del pannello del marketing: a sinistra logo e percorso, AL CENTRO il
   // selettore "Le mie fiere | Tutte le fiere | Calendario" (grande come le sezioni del pannello), a destra i comandi
-  const sezioni = c ? interruttoreHTML("vista", [t("titolo_elenco"), t("titolo_tutte"), t("titolo_calendario")], VISTE.indexOf(ST.vista), { tre: true }) : "";
+  // (utente 2026-12-03) la direzione ha due sole sezioni: Fiere (tutte, a griglia) | Calendario
+  const sezioni = !c ? "" : direzione() ? interruttoreHTML("vista", [t("dir_fiere"), t("titolo_calendario")], visteDi().indexOf(ST.vista))
+    : interruttoreHTML("vista", [t("titolo_elenco"), t("titolo_tutte"), t("titolo_calendario")], VISTE.indexOf(ST.vista), { tre: true });
   setHTML($("#barra"), `
     <!-- (utente 2026-12-02) niente percorso accanto al logo (prima "LASIT › Le mie fiere › <fiera>"), come nel pannello -->
     <div class="eh-barra-sinistra"><div class="eh-marchio"><img class="segno" src="icona.svg" alt=""><b>EXPO HUB</b></div></div>
@@ -272,10 +274,10 @@ function disegnaElenco() {
     CASSETTI.indexOf(cassetto), { tre: true, largo })
     : ST.io && tutteLe && direzione() ? interruttoreHTML("cassettot", [t("sotto_proposte") + nT("proposte"), t("sotto_attive") + nT("attive"), t("sotto_archiviate") + nT("archiviate")],
       CASSETTI.indexOf(ST.cassettoT || "attive"), { tre: true, largo }) : "";
-  const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button></div>` : "";
+  const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}${direzione() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
   // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
   const selettore = ST.io && direzione() && !cal ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
-  const titolo = t(cal ? "titolo_calendario" : tutteLe ? "titolo_tutte" : "titolo_elenco");
+  const titolo = t(titoloVista(ST.vista));
   const accanto = cal ? `<div class="eh-filtri">${legendaCal()}</div>` : !tutteLe && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
   // nessuna fiera del tutto: la scheda di benvenuto; nessuna in QUESTO cassetto: una riga
   const vuotoQui = tutteTutte.length ? `<div class="eh-nessuna">${esc(t("vuoto_" + cassetto))}</div>` : vuoto;
@@ -285,12 +287,14 @@ function disegnaElenco() {
     ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro || (filtriPSAttivi() && tutteTutte.length) ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
 }
 const VISTE = ["mie", "tutte", "calendario"];
+const visteDi = () => (direzione() ? ["tutte", "calendario"] : VISTE);
 // (utente 2026-12-02) DIREZIONE (Candida Colonna, AD; `ruolo` del commerciale = "direzione"): in "Tutte le fiere" TUTTE
 // le fiere (Proposte / Attive / Archiviate, anche senza responsabile), con le schede a griglia come i commerciali; un
 // clic su una scheda = "Partecipa" e poi si entra, e dentro modifica come un commerciale. In più, nella fiera, approva o
 // boccia le proposte e cambia il responsabile (azioni `approvazione` e `responsabile` del motore). Parte da Tutte le fiere.
 const direzione = () => !!(ST.io && ST.io.commerciale && ST.io.commerciale.ruolo === "direzione");
-function vistaDirezione() { if (direzione() && !ST._vistaDir) { ST._vistaDir = true; if (ST.vista === "mie") ST.vista = "tutte"; } }
+// (utente 2026-12-03) niente split Le mie fiere / Tutte le fiere: una sola vista «Fiere» (la "tutte") e il calendario
+function vistaDirezione() { if (direzione() && ST.vista === "mie") ST.vista = "tutte"; }
 // (utente 2026-12-02) i FILTRI Paese e Settore della direzione, come nel pannello del marketing: in Le mie fiere e Tutte
 // le fiere, sotto il titolo. Più valori nello stesso filtro = uno QUALSIASI, i due filtri insieme = TUTTI E DUE; valgono
 // anche per i numeri di Proposte / Attive / Archiviate; ricordati in questo browser. Il settore lo sceglie il marketing.
@@ -335,6 +339,7 @@ function scelteFPS(k) {
     return [v, `${nomePS(k, v)} · ${n === 1 ? t("fps_1") : t("fps_n", { n })}`, ps[k].includes(v)]; });
 }
 const TITOLI_VISTE = { mie: "titolo_elenco", tutte: "titolo_tutte", calendario: "titolo_calendario" };
+const titoloVista = (v) => (v === "tutte" && direzione() ? "dir_fiere" : TITOLI_VISTE[v]);
 
 /* ---------------------------------------------------------------------------------------- calendario */
 // Il calendario del marketing nella pagina dei commerciali (utente 2026-11-27): Settimana / Mese / Anno, frecce e Oggi,
@@ -490,12 +495,15 @@ function carteTutte() {
   return tutte.map((x) => {
     const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
     return `<article class="scheda eh-carta${x.tua || dir ? "" : " eh-ferma"}"${x.tua ? ` data-apri="${esc(x.id)}"` : dir ? ` data-entra-fiera="${esc(x.id)}"` : ""}>
-      ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "), destra: dir ? pillolaFiera(x) : pillolaStato(x.stato) })}
+      ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "),
+        destra: dir ? (x.tua ? pallinoNovita(novitaDi(x.id, (ST.dettagli[x.id] || {}).eventi)) : "") + pillolaFiera(x) : pillolaStato(x.stato) })}
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
         ${righePersone([x.organizza].concat(x.partecipanti || []), dir && x.senza)}
-        <div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t("tutte_gia") })
+        <div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t(dir ? "dir_partecipi" : "tutte_gia") })
+          // (utente 2026-12-03) la direzione entra ED ESCE da qualunque fiera: «Esci» qui, dove ha trovato «Partecipa»
+          + (dir && x.mia !== true ? `<button class="pul medio" data-lascia="${esc(x.id)}" data-tip="${esc(t("lascia"))}">${ic("esci")}<span>${esc(t("lascia_si"))}</span></button>` : "")
           : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${ic("aggiungi")}<span>${esc(t("partecipa"))}</span></button>`}</div>
       </div></article>`;
   }).join("");
@@ -820,12 +828,15 @@ async function cambiaIscrizione(esito, pul) {
     aggiornaElenco();
   } finally { ST._iscrivo = false; if (pul) pul.classList.remove("in-corso"); }
 }
+// la riga dei materiali vuoti: per la direzione non c'è «aggiungi il primo» (non li chiede lei)
+function matVuoto() { return t(direzione() ? "dir_mat_vuoto" : "pr_vuoto"); }
 // la sezione dei materiali: chiusa (proposta, lista d'attesa) con l'avviso, o i materiali col pulsante per aggiungerli
 function materialiSezioneHTML(d) {
   const r = ST.richiesta, aperti = !!(r && r.materiali_aperti);
   const avviso = aperti || (r && r.bloccata) ? "" : `<div class="avviso l-warn" style="margin-bottom:12px"><div class="testo">${esc(t(r && r.iscrizione === "attesa" && r.fase === "attiva" ? "mat_chiusi_attesa" : "mat_chiusi_proposta"))}</div></div>`;
-  return `${avviso}<div id="materiali">${d.materiali.length ? d.materiali.map(materialeHTML).join("") : aperti ? `<div class="vuoto-riga" id="mat-vuoto">${esc(t("pr_vuoto"))}</div>` : ""}</div>
-    ${aperti && !(r && r.bloccata) ? `<div class="eh-azioni"><button class="pul principale" id="b-materiale">${ic("aggiungi")}<span>${esc(t("pr_bottone"))}</span></button></div>` : ""}`;
+  // (utente 2026-12-03) la DIREZIONE vede i materiali chiesti ma non ne chiede di nuovi: niente «Aggiungi materiale»
+  return `${avviso}<div id="materiali">${d.materiali.length ? d.materiali.map(materialeHTML).join("") : aperti ? `<div class="vuoto-riga" id="mat-vuoto">${esc(matVuoto())}</div>` : ""}</div>
+    ${aperti && !(r && r.bloccata) && !direzione() ? `<div class="eh-azioni"><button class="pul principale" id="b-materiale">${ic("aggiungi")}<span>${esc(t("pr_bottone"))}</span></button></div>` : ""}`;
 }
 // (2026-11-30) i PANNELLI dello stand: le superfici delle grafiche con le misure. Le scrive il commerciale o arrivano
 // dai documenti letti (segnate "dal documento" finché non si cambiano)
@@ -1097,7 +1108,7 @@ function disegnaRichiesta(d) {
   const f = d.fiera, a = d.allestitore;
   const lingue = ORDINE_LINGUE.map((l) => `<span class="sigla ${d.grafiche.lingue.includes(l) ? "l-acc scelta" : "spenta"}" data-lingua-g="${l}">${esc(LINGUE[l]._nome)}</span>`).join("");
   setHTML($("#p-richiesta"), `<div class="eh-contenuto">
-    <button class="pul medio eh-indietro" id="b-indietro">${ic("indietro")}<span>${esc(t(ST.vista === "mie" ? "indietro" : TITOLI_VISTE[ST.vista]))}</span></button>
+    <button class="pul medio eh-indietro" id="b-indietro">${ic("indietro")}<span>${esc(t(ST.vista === "mie" ? "indietro" : titoloVista(ST.vista)))}</span></button>
     <div class="intestazione" id="i-richiesta"></div>
     <div class="eh-colonne">
       <div class="colonna">
@@ -1529,7 +1540,7 @@ function compilaLetti(trovati) {
     ST.daSalvareIA = !!ST.richiesta.id;
     // (utente 2026-12-01) la GRAFICA DELLO STAND nasce da sola, già compilata (superfici, file 3 settimane prima della
     // fiera) e col segno IA, se la fiera può già chiedere materiali e non ce l'ha
-    if (ST.richiesta.id && ST.richiesta.materiali_aperti && !ST.richiesta.bloccata && !leggiModulo().materiali.some((x) => x.tipo === "stand") && $("#materiali")) {
+    if (ST.richiesta.id && ST.richiesta.materiali_aperti && !ST.richiesta.bloccata && !direzione() && !leggiModulo().materiali.some((x) => x.tipo === "stand") && $("#materiali")) {
       const inizio = leggiModulo().fiera.inizio, sc = inizio ? (() => { const d = new Date(inizio + "T12:00:00"); d.setDate(d.getDate() - 21); return isoDi(d); })() : "";
       if ($("#mat-vuoto")) $("#mat-vuoto").remove();
       $("#materiali").insertAdjacentHTML("beforeend", materialeHTML({ tipo: "stand", origine: "ia", descrizione: "", scadenza: sc, unita: "cm" }));
@@ -1927,13 +1938,15 @@ async function lasciaFiera(id) {
   const x = ((ST.io && ST.io.richieste) || []).find((r) => r.id === id);
   if (!x) return;
   const nome = [x.fiera, x.edizione].filter(Boolean).join(" ");
-  if (!await domanda(t("lascia_titolo"), t("lascia_testo", { nome }), t("lascia_si"))) return;
+  if (!await domanda(t("lascia_titolo"), t(direzione() ? "dir_lascia_testo" : "lascia_testo", { nome }), t("lascia_si"))) return;
   await togliDallElenco(id, "lascia");
 }
 async function togliDallElenco(id, azione) {
   const prima = ST.io.richieste, primaTutte = ST.io.tutte;
   ST.io.richieste = prima.filter((r) => r.id !== id);
-  if (primaTutte) ST.io.tutte = azione === "lascia" ? primaTutte.map((r) => (r.id === id ? Object.assign({}, r, { tua: false }) : r))
+  // (2026-12-03) anche il proprio nome via dai partecipanti della scheda (prima restava fino alla rilettura)
+  const io = ST.io.commerciale && ST.io.commerciale.nome;
+  if (primaTutte) ST.io.tutte = azione === "lascia" ? primaTutte.map((r) => (r.id === id ? Object.assign({}, r, { tua: false, partecipanti: (r.partecipanti || []).filter((n) => n !== io) }) : r))
     : primaTutte.filter((r) => r.id !== id);
   disegnaElenco(); disegnaBarra();
   try { await chiama(azione, { id }); if (ST.dettagli) delete ST.dettagli[id]; }
@@ -1949,7 +1962,8 @@ async function partecipa(id, b) {
     if (j.dettaglio) {
       ST.dettagli[id] = j.dettaglio;
       ST.io.richieste = [j.sommario].concat((ST.io.richieste || []).filter((r) => r.id !== id));
-      ST.io.tutte = (ST.io.tutte || []).map((r) => (r.id === id ? Object.assign({}, r, { tua: true }) : r));
+      const io = ST.io.commerciale && ST.io.commerciale.nome, con = (l) => ((l || []).includes(io) ? l : (l || []).concat([io]));
+      ST.io.tutte = (ST.io.tutte || []).map((r) => (r.id === id ? Object.assign({}, r, { tua: true, partecipanti: r.organizza === io ? r.partecipanti : con(r.partecipanti) }) : r));
     } else applicaIo(await chiama("io", { completo: true }));
     segnaVisto(id, (ST.dettagli[id] || {}).eventi);
     if (ST.vista === "tutte" && !direzione()) ST.vista = "mie";      // dal calendario si torna al calendario (la direzione resta su Tutte)
@@ -2239,7 +2253,7 @@ function lega() {
     const nt = el.closest("[data-notifica]"); if (nt) { apriDallaCampanella(nt.dataset.notifica, nt.dataset.ev); return; }
     if (_campanella && !el.closest("#campanella")) chiudiCampanella();
     const chk = el.closest("#p-richiesta [data-check]"); if (chk) { nascondiSuggerimento(); vaiAllaVoce(chk.dataset.check); return; }
-    if (el.closest("#b-nuova") || el.closest("[data-nuova]")) { apriRichiesta(null); return; }
+    if (el.closest("#b-nuova") || el.closest("[data-nuova]")) { if (!direzione()) apriRichiesta(null); return; }
     if (el.closest("#b-installa")) { nascondiSuggerimento(); installaApp(); return; }
     const el_ = el.closest("[data-elimina]"); if (el_) { eliminaFiera(el_.dataset.elimina); return; }
     const la = el.closest("[data-lascia]"); if (la) { lasciaFiera(la.dataset.lascia); return; }
@@ -2282,7 +2296,7 @@ function lega() {
     if (vi) {
       const i = scegliInterruttore(vi.closest("[data-int]"), vi);
       if (i === null) return;
-      const prima = ST.vista; ST.vista = VISTE[i];
+      const prima = ST.vista; ST.vista = visteDi()[i];
       // dentro una fiera il selettore riporta all'elenco scelto (prima chiede delle modifiche non salvate: se si resta,
       // il selettore torna com'era)
       if (ST.pagina === "richiesta") tornaElenco().then(() => { if (ST.pagina === "richiesta") { ST.vista = prima; disegnaBarra(); } });
@@ -2319,6 +2333,7 @@ function lega() {
     const ap = el.closest("[data-approva]"); if (ap) { rispondiVersione(ap.dataset.approva, +ap.dataset.ver, "approvata"); return; }
     const mo = el.closest("[data-modifiche]"); if (mo) { rispondiVersione(mo.dataset.modifiche, +mo.dataset.ver, "modifiche"); return; }
     if (el.closest("#b-materiale")) {
+      if (direzione()) return;
       procedura(null).then((m) => {
         if (!m || !$("#materiali")) return;
         if ($("#mat-vuoto")) $("#mat-vuoto").remove();
@@ -2344,7 +2359,7 @@ function lega() {
       domanda(t("pr_togli_titolo"), t("pr_togli_testo"), t("pr_togli_si")).then((si) => {
         // (debug 2026-12-02) cercato di nuovo DOPO la conferma: un ridisegno nel frattempo lasciava il materiale
         if (!si) return; const x = idMat && $(`.eh-mat[data-mat="${CSS.escape(idMat)}"]`); const m = (x && x.closest(".eh-mat-gruppo")) || (g0 && g0.isConnected ? g0 : null); if (m) m.remove();
-        if (!$$("#materiali .eh-mat").length && $("#materiali")) $("#materiali").innerHTML = `<div class="vuoto-riga" id="mat-vuoto">${esc(t("pr_vuoto"))}</div>`;
+        if (!$$("#materiali .eh-mat").length && $("#materiali")) $("#materiali").innerHTML = `<div class="vuoto-riga" id="mat-vuoto">${esc(matVuoto())}</div>`;
         materialeFatto();
       });
       return;
