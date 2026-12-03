@@ -634,8 +634,9 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 /* (2026-12-02) DIREZIONE: "Cambia responsabile" a destra delle persone della fiera, centrato su di loro; la scheda di Tutte le fiere che
    sta entrando usa .in-corso (qui sopra) */
 .eh-dir-persone { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.eh-dir-persone > .pul { flex: none; }
-.eh-dir-persone > .pul > i:last-child { font-size: 10px; }
+.eh-dir-pul { display: flex; align-items: center; gap: 8px; flex: none; }
+.eh-dir-persone .pul { flex: none; }
+.eh-dir-persone [data-resp-dir] > i:last-child { font-size: 10px; }
 /* la decisione sulla proposta: pulsanti medi sulla riga (la regola dello stato metteva il principale largo come Salva) */
 .eh-stato .eh-isc .pul.principale { width: auto; height: 32px; border-radius: 16px; font-size: 11.5px; }
 .eh-isc-dx .pul > i:last-child:not(:first-child) { font-size: 10px; }
@@ -651,3 +652,8 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 .eh-fps > i:last-child { margin-left: auto; font-size: 10px; }
 .eh-fps.filtrato { border-color: var(--c-accento); background: var(--c-fondo_acc); color: var(--c-blu_lasit); }
 .eh-fps-via { flex: none; width: 32px; padding: 0; }
+
+/* (utente 2026-12-03) il selettore Proposte | In attesa | Attive | Archiviate: quattro voci sul "tre" del kit */
+.interruttore.tre.quattro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.interruttore.tre.quattro .pillola-scelta { width: calc((100% - 6px) / 4); }
+.interruttore.tre.quattro.pos3 .pillola-scelta { transform: translateX(300%); }

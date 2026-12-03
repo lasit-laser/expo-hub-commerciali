@@ -120,10 +120,11 @@ const pillolaStato = (s) => sigla({ l: LIVELLO_STATO[s] || "mu", t: t("stato_" +
 const nomeStatoMat = (s) => t(s === "inviata" ? "stato_nuova" : "stato_" + s);
 // APPROVAZIONE (utente 2026-11-30): una fiera chiesta dal commerciale sta in "Proposte" finché il marketing non la
 // approva (poi "Attive"); una non approvata sta in "Archiviate", con il motivo, e si può solo guardare
-const CASSETTI = ["proposte", "attive", "archiviate"];
+// (utente 2026-12-03) + "In attesa" fra Proposte e Attive: le fiere attive in LISTA D'ATTESA
+const CASSETTI = ["proposte", "attesa", "attive", "archiviate"];
 // (utente 2026-11-30) lo STATO DELLA FIERA lo calcola il motore (`fase`): proposta, attiva (iscritta o in lista
 // d'attesa), archiviata (non approvata, non ammessi, conclusa il giorno dopo la fine: questa si compila ancora)
-const cassettoDi = (x) => (x.fase === "archiviata" ? "archiviate" : x.fase === "proposta" ? "proposte" : x.fase === "attiva" ? "attive"
+const cassettoDi = (x) => (x.fase === "archiviata" ? "archiviate" : x.fase === "proposta" ? "proposte" : x.fase === "attiva" ? (x.iscrizione === "attesa" ? "attesa" : "attive")
   : x.approvazione === "bocciata" || x.archiviata ? "archiviate" : x.approvazione === "proposta" ? "proposte" : "attive");
 const lavoroDi = (x) => x.lavoro || { totale: 0, marketing: 0, commerciale: 0, pronti: 0 };
 const PILL_ARCHIVIO = { non_approvata: ["ko", "pill_bocciata"], non_ammessi: ["ko", "pill_non_ammessi"], conclusa: ["mu", "pill_conclusa"], manuale: ["mu", "pill_archiviata"] };
@@ -226,7 +227,7 @@ function disegnaElenco() {
   }
   if (ST.io) ST._mieIds = new Set(tutteTutte.map((x) => x.id));     // (debug 2026-12-02) solo coi dati veri
   if (!ST.cassettoScelto && tutteTutte.length && !tutteTutte.some((x) => cassettoDi(x) === (ST.cassetto || "attive")))
-    ST.cassetto = ["attive", "proposte", "archiviate"].find((c) => tutteTutte.some((x) => cassettoDi(x) === c));
+    ST.cassetto = ["attive", "attesa", "proposte", "archiviate"].find((c) => tutteTutte.some((x) => cassettoDi(x) === c));
   const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto && passaPS(x));
   // (2026-11-30) "Tocca a te": le fiere dove il marketing aspetta qualcosa da te (informazioni, misure, una bozza da rivedere)
   const passa = (x, f) => !f || (f === "tocca" ? lavoroDi(x).commerciale > 0 : f === "da_completare" ? (x.manca || []).length > 0 : true);
@@ -269,11 +270,12 @@ function disegnaElenco() {
   // (utente 2026-12-02) larghezza FISSA, misurata sulle scritte col numero più lungo: prima si misurava sulle scritte
   // del momento e cambiava fra Le mie fiere e Tutte le fiere (e fra un commerciale e l'altro) a seconda dei numeri.
   // In Le mie fiere SENZA nessuna fiera non c'è: c'è la scheda di benvenuto e non avrebbe niente da dividere.
-  const largo = larghezzaSelettore([t("sotto_proposte"), t("sotto_attive"), t("sotto_archiviate")].map((x) => x + " · 99"));
-  const cassetti = ST.io && ST.vista === "mie" && tutteTutte.length ? interruttoreHTML("cassetto", [t("sotto_proposte") + nIn("proposte"), t("sotto_attive") + nIn("attive"), t("sotto_archiviate") + nIn("archiviate")],
-    CASSETTI.indexOf(cassetto), { tre: true, largo })
-    : ST.io && tutteLe && direzione() ? interruttoreHTML("cassettot", [t("sotto_proposte") + nT("proposte"), t("sotto_attive") + nT("attive"), t("sotto_archiviate") + nT("archiviate")],
-      CASSETTI.indexOf(ST.cassettoT || "attive"), { tre: true, largo }) : "";
+  const largo = larghezzaSelettore(CASSETTI.map((c) => t("sotto_" + c) + " · 99"));
+  // (utente 2026-12-03) QUATTRO voci: il selettore "tre" del kit con la classe "quattro" (stile.css), senza toccare il kit
+  const quattro = (id, n, i) => interruttoreHTML(id, CASSETTI.map((c) => t("sotto_" + c) + n(c)), i, { tre: true, largo })
+    .replace('class="interruttore tre', 'class="interruttore tre quattro');
+  const cassetti = ST.io && ST.vista === "mie" && tutteTutte.length ? quattro("cassetto", nIn, CASSETTI.indexOf(cassetto))
+    : ST.io && tutteLe && direzione() ? quattro("cassettot", nT, CASSETTI.indexOf(ST.cassettoT || "attive")) : "";
   const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}${direzione() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
   // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
   const selettore = ST.io && direzione() && !cal ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
@@ -285,6 +287,13 @@ function disegnaElenco() {
       <div class="eh-titolo-riga"><h1>${esc(titolo)}</h1>${accanto}${nuovaR}</div>${selettore}</div></div>`;
   morph($("#p-elenco"), `<div class="eh-contenuto">${testa_}
     ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro || (filtriPSAttivi() && tutteTutte.length) ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
+}
+// il selettore a quattro voci: scegliInterruttore del kit conosce pos0-pos2, la pos3 la toglie questa
+function scegliCassetto(b) {
+  const box = b.closest("[data-int]");
+  if (b.classList.contains("scelto")) return null;
+  box.classList.remove("pos3");
+  return scegliInterruttore(box, b);
 }
 const VISTE = ["mie", "tutte", "calendario"];
 const visteDi = () => (direzione() ? ["tutte", "calendario"] : VISTE);
@@ -1739,7 +1748,7 @@ function aggiornaLato() {
   $$("#p-richiesta .eh-colonne > .colonna:first-child > .scheda").forEach((s) => { s.inert = bloccata; s.classList.toggle("eh-spento", bloccata); });
   if ($("#crm-trovata")) morph($("#crm-trovata"), crmStriscia());
   // (utente 2026-12-02) responsabile e partecipanti nella scheda della fiera al centro (come nel pannello), non nello stato
-  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? "" : (direzione() ? `<div class="eh-dir-persone"><div>${righePersone(r.persone, r.senza)}</div>${responsabileDirHTML(r)}</div>` : righePersone(r.persone, r.senza)));
+  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? "" : (direzione() ? `<div class="eh-dir-persone"><div>${righePersone(r.persone, r.senza)}</div><div class="eh-dir-pul">${r.mia === true ? "" : `<button class="pul medio" data-esci-dentro="${esc(r.id)}">${ic("esci")}<span>${esc(t("lascia"))}</span></button>`}${responsabileDirHTML(r)}</div></div>` : righePersone(r.persone, r.senza)));
   if ($("#cartelle")) morph($("#cartelle"), cartelleHTML());          // il percorso arriva quando il pannello le ha create
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
@@ -1941,6 +1950,26 @@ async function lasciaFiera(id) {
   const nome = [x.fiera, x.edizione].filter(Boolean).join(" ");
   if (!await domanda(t("lascia_titolo"), t(direzione() ? "dir_lascia_testo" : "lascia_testo", { nome }), t("lascia_si"))) return;
   await togliDallElenco(id, "lascia");
+}
+// (utente 2026-12-03) la DIREZIONE esce dalla fiera anche da DENTRO la fiera: chiede conferma (e, se c'è qualcosa
+// di non salvato, se lasciarlo), poi torna SUBITO alla vista Fiere con la scheda già su «Partecipa»; il motore dopo
+async function esciDaDentro(id) {
+  const rq = ST.richiesta;
+  if (!rq || rq.id !== id || ST._escoDentro) return;
+  const f = leggiModulo().fiera || {}, nome = [f.nome, f.edizione].filter(Boolean).join(" ");
+  if (!await domanda(t("lascia_titolo"), t(direzione() ? "dir_lascia_testo" : "lascia_testo", { nome }), t("lascia_si"))) return;
+  if (ST.richiesta !== rq) return;
+  if (daSalvare() && !(await domanda(t("esci_titolo"), t("esci_domanda"), t("esci_si")))) return;
+  if (ST.richiesta !== rq) return;
+  ST._escoDentro = true;
+  try {
+    ST.pagina = "elenco"; ST.richiesta = null; ST.vista = "tutte";
+    disegnaBarra();
+    const fatto = togliDallElenco(id, "lascia");          // disegna SUBITO l'elenco senza di lei, poi chiama il motore
+    cambiaPagina($("#p-richiesta"), $("#p-elenco"), () => ST.pagina === "elenco");
+    await fatto;
+    aggiornaElenco();
+  } finally { ST._escoDentro = false; }
 }
 async function togliDallElenco(id, azione) {
   const prima = ST.io.richieste, primaTutte = ST.io.tutte;
@@ -2258,6 +2287,7 @@ function lega() {
     if (el.closest("#b-installa")) { nascondiSuggerimento(); installaApp(); return; }
     const el_ = el.closest("[data-elimina]"); if (el_) { eliminaFiera(el_.dataset.elimina); return; }
     const la = el.closest("[data-lascia]"); if (la) { lasciaFiera(la.dataset.lascia); return; }
+    const ed = el.closest("#p-richiesta [data-esci-dentro]"); if (ed) { esciDaDentro(ed.dataset.esciDentro); return; }
     const pa = el.closest("[data-partecipa]"); if (pa) { partecipa(pa.dataset.partecipa, pa); return; }
     // (2026-12-02) DIREZIONE: scheda di Tutte le fiere, Proposte / Attive / Archiviate, decisione e responsabile
     const en = el.closest("[data-entra-fiera]"); if (en) { apriDaTutte(en.dataset.entraFiera); return; }
@@ -2276,7 +2306,7 @@ function lega() {
     }
     if (el.closest("#p-elenco [data-fps-via]")) { nascondiSuggerimento(); ST.filtriPS = { paese: [], settore: [] }; salvaFPS(); disegnaElenco(); return; }
     const cst = el.closest('[data-int="cassettot"] button');
-    if (cst) { const i = scegliInterruttore(cst.closest("[data-int]"), cst); if (i !== null) { ST.cassettoT = CASSETTI[i]; setTimeout(disegnaElenco, 180); } return; }
+    if (cst) { const i = scegliCassetto(cst); if (i !== null) { ST.cassettoT = CASSETTI[i]; setTimeout(disegnaElenco, 180); } return; }
     const dap = el.closest("#p-richiesta [data-dir-approva]");
     if (dap) { nascondiSuggerimento(); apriTendina(dap, { scelte: [["iscritta", t("dir_appr_iscritta"), false], ["attesa", t("dir_appr_attesa"), false]] }, (v) => approvazioneDir("approvata", v)); return; }
     if (el.closest("#p-richiesta [data-dir-boccia]")) { nascondiSuggerimento(); approvazioneDir("bocciata"); return; }
@@ -2292,7 +2322,7 @@ function lega() {
     if (el.closest("[data-crm-riprova]")) { crmCerca(true); return; }
     const crc = el.closest("[data-crm-ricarica]"); if (crc) { crmPagina(crc.dataset.crmRicarica); return; }
     const cs = el.closest('[data-int="cassetto"] button');
-    if (cs) { const i = scegliInterruttore(cs.closest("[data-int]"), cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.cassettoScelto = true; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
+    if (cs) { const i = scegliCassetto(cs); if (i !== null) { ST.cassetto = CASSETTI[i]; ST.cassettoScelto = true; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
     const vi = el.closest('[data-int="vista"] button');
     if (vi) {
       const i = scegliInterruttore(vi.closest("[data-int]"), vi);
