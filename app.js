@@ -569,7 +569,8 @@ function materialeHTML(m) {
   const ia = m.origine === "ia" ? `<span class="eh-ia" data-tip="${esc(t("pr_ia_tip"))}">${ic("letto")}IA</span>` : "";
   const quando = m.scadenza ? `<span class="eh-dato">${ic("scadenza")}${esc(t("pr_entro", { data: dataLunga(m.scadenza) }))}</span>`
     : `<span class="eh-dato manca">${ic("scadenza")}${esc(t("pr_manca_data"))}</span>`;
-  const modifica = !ST.richiesta.bloccata && ST.richiesta.materiali_aperti !== false;
+  // (utente 2026-12-03) la direzione vede i materiali in SOLA LETTURA: niente Modifica, cestino e Allega un file
+  const modifica = !ST.richiesta.bloccata && ST.richiesta.materiali_aperti !== false && !direzione();
   return `<div class="eh-mat-gruppo"><div class="eh-mat eh-mat-breve" data-mat="${esc(id)}">${nascosti}
     <div class="eh-mat-testa"><span class="tessera l-acc">${ic("t_" + tipo)}</span>
       <div class="eh-mat-tit"><b>${esc(t("tipo_" + tipo))}${ia}</b><span class="${m.descrizione || m.origine === "ia" ? "" : "manca"}">${esc(m.descrizione || (m.origine === "ia" ? t("pr_desc_ia") : t("pr_manca_descr")))}</span></div>
@@ -582,7 +583,7 @@ function materialeHTML(m) {
         <button class="pul principale medio" data-rispondi="${esc(id)}">${ic("invia")}<span>${esc(t("info_rispondi"))}</span></button></div>
       <div class="eh-dati">${misure}${quando}${lingueHTML}</div>${noteHTML}
       <div class="eh-allegati" data-allegati="${esc(id)}">${ST.richiesta.id ? listaFile("materiale", id) : ""}</div>
-      ${ST.richiesta.id ? `<div class="eh-azioni"><button class="pul medio" data-allega="${esc(id)}">${ic("carica")}<span>${esc(t("pr_allega"))}</span></button></div>` : ""}
+      ${ST.richiesta.id && !direzione() ? `<div class="eh-azioni"><button class="pul medio" data-allega="${esc(id)}">${ic("carica")}<span>${esc(t("pr_allega"))}</span></button></div>` : ""}
     </div></div>
   <div class="eh-consegne" data-versioni="${esc(id)}">${versioniHTML(id)}</div></div>`;
 }
@@ -712,7 +713,7 @@ function faseMatHTML(id) {
     return `<div class="eh-info ${mk ? "domanda" : "risposta"}"><b>${esc(mk ? t("info_marketing") : e.chi)}</b> · <span class="c-tenue">${esc(data(e.quando, true))}</span><div>${esc(e.testo)}</div></div>`;
   }).join("");
   // (utente 2026-12-01) lo stato si cambia anche da qui, come dalla tendina del pannello: lo vedono tutti e due
-  const rq = ST.richiesta, cambia = rq.materiali_aperti && !rq.bloccata;
+  const rq = ST.richiesta, cambia = rq.materiali_aperti && !rq.bloccata && !direzione();   // la direzione: sola lettura
   const st = cambia ? `<button class="pul medio eh-isc-pul eh-stato-mat" data-campo="smat-${esc(id)}" data-stato-mat="${esc(id)}" data-v="${esc(stato)}" data-tip="${esc(t("stato_mat_tip"))}">`
     + `<span class="eh-punto l-${LIVELLO_STATO[stato] || "mu"}"></span><span>${esc(nomeStatoMat(stato))}</span>${ic("giu")}</button>` : sigla({ l: LIVELLO_STATO[stato] || "mu", t: nomeStatoMat(stato) });
   return `<div class="eh-fase">${st}${nota}${tocca}</div>
