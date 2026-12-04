@@ -1792,7 +1792,17 @@ function responsabileDirHTML(r) {
   return `<button class="pul medio${ST._dirInCorso ? " in-corso" : ""}" data-resp-dir="${esc(r.id)}" data-campo="dir-resp-${esc(r.id)}">${ic("utente")}<span>${esc(t(r.senza ? "dir_resp_assegna" : "dir_resp_cambia"))}</span>${ic("giu")}</button>`;
 }
 // la decisione su una proposta (Boccia / Approva ▾) o su una bocciata (Rimetti fra le proposte), nello stato della fiera
-function decisioneDirHTML(r) {
+// (utente 2026-12-04) e sotto le AZIONI: Archivia / Riporta fra le attive (come nel pannello: non per proposte, bloccate e
+// concluse) ed Elimina
+function decisioneDirHTML(r) { return decisioneDir(r) + azioniDirHTML(r); }
+function azioniDirHTML(r) {
+  const cl = ST._dirInCorso ? " in-corso" : "";
+  const arch = r.approvazione || r.bloccata || r.motivo_archivio === "conclusa" ? ""
+    : r.fase === "archiviata" ? `<button class="pul medio${cl}" data-dir-archivia="0">${ic("ripristina")}<span>${esc(t("dir_riattiva"))}</span></button>`
+    : `<button class="pul medio${cl}" data-dir-archivia="1">${ic("archivia")}<span>${esc(t("dir_archivia"))}</span></button>`;
+  return `<div class="eh-isc"><span class="et">${esc(t("dir_azioni"))}</span><span class="eh-isc-dx">${arch}<button class="pul medio${cl}" data-dir-elimina="${esc(r.id)}">${ic("cestino")}<span>${esc(t("elimina_si"))}</span></button></span></div>`;
+}
+function decisioneDir(r) {
   if (r.approvazione !== "proposta" && r.approvazione !== "bocciata") return "";
   const pul = r.approvazione === "proposta"
     ? `<button class="pul medio${ST._dirInCorso ? " in-corso" : ""}" data-dir-boccia="${esc(r.id)}">${ic("chiudi")}<span>${esc(t("dir_boccia"))}</span></button>
@@ -1841,6 +1851,52 @@ async function approvazioneDir(esito, iscrizione) {
     } catch (e) { _rileggi = true; }
     aggiornaElenco();
   } finally { ST._dirInCorso = false; if (ST.richiesta === rq) aggiornaLato(); }
+}
+// (utente 2026-12-04) archivia a mano / riporta fra le attive: SUBITO sullo schermo, poi il motore; se dice di no si torna
+// com'era e lo si dice (REGOLE 30)
+async function archiviaDir(archiviata) {
+  const rq = ST.richiesta;
+  if (!rq || !rq.id || ST._dirInCorso) return;
+  ST._dirInCorso = true;
+  const campi = ["fase", "motivo_archivio", "archiviata"], prima = {}; campi.forEach((k) => { prima[k] = rq[k]; });
+  Object.assign(rq, archiviata ? { fase: "archiviata", motivo_archivio: "manuale", archiviata: true } : { fase: "attiva", motivo_archivio: "", archiviata: false });
+  const cambia = (l) => (l || []).map((x) => (x.id === rq.id ? Object.assign({}, x, { fase: rq.fase, motivo_archivio: rq.motivo_archivio, archiviata: rq.archiviata }) : x));
+  const primaR = ST.io.richieste, primaT = ST.io.tutte;
+  ST.io.richieste = cambia(primaR); if (primaT) ST.io.tutte = cambia(primaT);
+  aggiornaLato();
+  try {
+    try { await chiama("archivia", { id: rq.id, archiviata, op: nuovoOp() }); }
+    catch (e) {
+      if (e.codice !== "risposta") {
+        Object.assign(rq, prima); ST.io.richieste = primaR; ST.io.tutte = primaT;
+        if (ST.richiesta === rq) aggiornaLato();
+        avvisaErrore(e); return;
+      }
+    }
+    try {
+      const j = await chiama("leggi", { id: rq.id });
+      if (ST.richiesta === rq) { aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaLato(); }
+    } catch (e) { _rileggi = true; }
+    aggiornaElenco();
+  } finally { ST._dirInCorso = false; if (ST.richiesta === rq) aggiornaLato(); }
+}
+// (utente 2026-12-04) la direzione ELIMINA la fiera (sparisce per tutti): conferma, poi SUBITO la vista Fiere senza la
+// fiera (come Esci da dentro); il motore dopo. Se dice di no la fiera torna con l'errore
+async function eliminaDir(id) {
+  const rq = ST.richiesta;
+  if (!rq || rq.id !== id || ST._dirInCorso || ST._escoDentro) return;
+  const f = leggiModulo().fiera || {}, nome = [f.nome, f.edizione].filter(Boolean).join(" ");
+  if (!await domanda(t("elimina_titolo"), t("dir_elimina_testo", { nome }), t("elimina_si"))) return;
+  if (ST.richiesta !== rq) return;
+  ST._escoDentro = true;
+  try {
+    ST.pagina = "elenco"; ST.richiesta = null; ST.vista = "tutte";
+    disegnaBarra();
+    const fatto = togliDallElenco(id, "elimina");
+    cambiaPagina($("#p-richiesta"), $("#p-elenco"), () => ST.pagina === "elenco");
+    await fatto;
+    aggiornaElenco();
+  } finally { ST._escoDentro = false; }
 }
 // la tendina dei commerciali (per nome; omonimi con l'email accanto, REGOLE 27) e, se c'è un responsabile, "Nessuno"
 function sceltaResponsabile(pul) {
@@ -2311,6 +2367,8 @@ function lega() {
     if (dap) { nascondiSuggerimento(); apriTendina(dap, { scelte: [["iscritta", t("dir_appr_iscritta"), false], ["attesa", t("dir_appr_attesa"), false]] }, (v) => approvazioneDir("approvata", v)); return; }
     if (el.closest("#p-richiesta [data-dir-boccia]")) { nascondiSuggerimento(); approvazioneDir("bocciata"); return; }
     if (el.closest("#p-richiesta [data-dir-rimetti]")) { nascondiSuggerimento(); approvazioneDir("proposta"); return; }
+    const dar = el.closest("#p-richiesta [data-dir-archivia]"); if (dar) { nascondiSuggerimento(); archiviaDir(dar.dataset.dirArchivia === "1"); return; }
+    const del = el.closest("#p-richiesta [data-dir-elimina]"); if (del) { nascondiSuggerimento(); eliminaDir(del.dataset.dirElimina); return; }
     const rsd = el.closest("#p-richiesta [data-resp-dir]"); if (rsd) { nascondiSuggerimento(); sceltaResponsabile(rsd); return; }
     // il CRM (2026-11-30): Expo Hub | CRM, scegli dal CRM, "Non è nel CRM", riprova
     const dv = el.closest('[data-int="dettvista"] button');
