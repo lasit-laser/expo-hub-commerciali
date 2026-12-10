@@ -101,8 +101,12 @@ function data(iso, conOra = false) {
   if (conOra) Object.assign(o, { hour: "2-digit", minute: "2-digit" });
   return new Intl.DateTimeFormat(locale(), o).format(d);
 }
-function periodo(a, b) {
+function periodo(a, b, corto = false) {          // corto: senza l'anno (elenco del Trimestre: l'anno è nel titolo)
   if (!a) return "";
+  if (corto) {
+    const g = (x, o) => new Intl.DateTimeFormat(locale(), o).format(new Date(x + "T12:00:00")), gm = { day: "numeric", month: "short" };
+    return !b || b === a ? g(a, gm) : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${g(b, gm)}` : `${g(a, gm)} – ${g(b, gm)}`;
+  }
   if (!b || b === a) return data(a);
   const da = new Date(a + "T12:00:00"), db = new Date(b + "T12:00:00");
   if (da.getMonth() === db.getMonth() && da.getFullYear() === db.getFullYear())
@@ -166,7 +170,8 @@ function disegnaBarra() {
   // (utente 2026-11-27) tre colonne come la barra del pannello del marketing: a sinistra logo e percorso, AL CENTRO il
   // selettore "Le mie fiere | Tutte le fiere | Calendario" (grande come le sezioni del pannello), a destra i comandi
   // (utente 2026-12-03) la direzione ha due sole sezioni: Fiere (tutte, a griglia) | Calendario
-  const sezioni = !c ? "" : direzione() ? interruttoreHTML("vista", [t("dir_fiere"), t("titolo_calendario")], visteDi().indexOf(ST.vista))
+  const sezioni = !c ? "" : marketing() ? interruttoreHTML("vista", visteDi().map((v) => t(titoloVista(v))), visteDi().indexOf(ST.vista), { tre: true })
+    : direzione() ? interruttoreHTML("vista", [t("dir_fiere"), t("titolo_calendario")], visteDi().indexOf(ST.vista))
     : interruttoreHTML("vista", [t("titolo_elenco"), t("titolo_tutte"), t("titolo_calendario")], VISTE.indexOf(ST.vista), { tre: true });
   const destra = LM.dentro ? "" : `
       ${c ? `<div class="utente"><span class="iniziali">${esc(iniziali(c.nome))}</span><span class="nome">${esc(c.nome)}</span></div>` : ""}
@@ -267,7 +272,7 @@ function disegnaElenco() {
     <div class="corpo"><div>${esc(t(direzione() ? "dir_vuoto_testo" : "vuoto_testo"))}</div></div></section>`;   // "Nuova richiesta" solo in alto a destra (utente 2026-11-27: era doppio)
   // "Le mie fiere" / "Tutte le fiere" (utente 2026-11-27): il selettore a destra sulla riga del titolo
   // + "Calendario" (utente 2026-11-27): il calendario come quello del marketing, con tutte le fiere o solo le proprie
-  const tutteLe = ST.vista === "tutte", cal = ST.vista === "calendario";
+  const tutteLe = ST.vista === "tutte", cal = ST.vista === "calendario", comm = ST.vista === "commerciali";
   // (utente 2026-11-27) sulla riga del titolo, a destra, "Nuova richiesta"; il selettore delle viste è al centro della
   // barra in alto (disegnaBarra), sotto il titolo resta la riga vuota della frase come prima
   // (2026-11-30) Proposte | Attive | Archiviate, accanto a "Nuova richiesta"; le proposte col loro numero
@@ -283,17 +288,18 @@ function disegnaElenco() {
     .replace('class="interruttore tre', 'class="interruttore tre quattro');
   const cassetti = ST.io && ST.vista === "mie" && tutteTutte.length ? quattro("cassetto", nIn, CASSETTI.indexOf(cassetto))
     : ST.io && tutteLe && direzione() ? quattro("cassettot", nT, CASSETTI.indexOf(ST.cassettoT || "attive")) : "";
-  const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}${direzione() && !marketing() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
+  const nuovaR = comm ? `<div class="eh-vista"><button class="pul principale eh-grande" id="b-nuovo-comm">${ic("aggiungi")}<span>${esc(t("mkt_co_nuovo"))}</span></button></div>`
+    : ST.io ? `<div class="eh-vista">${cassetti}${direzione() && !marketing() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
   // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
-  const selettore = ST.io && direzione() && !cal ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
+  const selettore = ST.io && direzione() && !cal && !comm ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
   const titolo = t(titoloVista(ST.vista));
-  const accanto = cal ? `<div class="eh-filtri">${legendaCal()}</div>` : (!tutteLe || marketing()) && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
+  const accanto = comm ? "" : cal ? `<div class="eh-filtri">${legendaCal()}</div>` : (!tutteLe || marketing()) && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
   // nessuna fiera del tutto: la scheda di benvenuto; nessuna in QUESTO cassetto: una riga
   const vuotoQui = tutteTutte.length ? `<div class="eh-nessuna">${esc(t("vuoto_" + cassetto))}</div>` : vuoto;
   const testa_ = `<div class="intestazione"><div class="titoli"><div class="occhiello">${esc(t("occhiello_elenco"))}</div>
       <div class="eh-titolo-riga"><h1>${esc(titolo)}</h1>${accanto}${nuovaR}</div>${selettore}</div></div>`;
   morph($("#p-elenco"), `<div class="eh-contenuto">${testa_}
-    ${cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro || (filtriPSAttivi() && tutteTutte.length) ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
+    ${comm ? commercialiHTML() : cal ? calendarioHTML() : `<div class="eh-griglia">${tutteLe ? carteTutte() : carte || (ST.filtro || (filtriPSAttivi() && tutteTutte.length) ? `<div class="eh-nessuna">${esc(t("filtro_nessuna"))}</div>` : vuotoQui)}</div>`}</div>`);
 }
 // il selettore a quattro voci: scegliInterruttore del kit conosce pos0-pos2, la pos3 la toglie questa
 function scegliCassetto(b) {
@@ -303,7 +309,7 @@ function scegliCassetto(b) {
   return scegliInterruttore(box, b);
 }
 const VISTE = ["mie", "tutte", "calendario"];
-const visteDi = () => (direzione() ? ["tutte", "calendario"] : VISTE);
+const visteDi = () => (marketing() ? ["tutte", "calendario", "commerciali"] : direzione() ? ["tutte", "calendario"] : VISTE);
 // (utente 2026-12-02) DIREZIONE (Candida Colonna, AD; `ruolo` del commerciale = "direzione"): in "Tutte le fiere" TUTTE
 // le fiere (Proposte / Attive / Archiviate, anche senza responsabile), con le schede a griglia come i commerciali; un
 // clic su una scheda = "Partecipa" e poi si entra, e dentro modifica come un commerciale. In più, nella fiera, approva o
@@ -322,7 +328,7 @@ const delMarketing = (e) => e.chi === "marketing" || e.chi === "Marketing";
 const collega = (e) => e.autore || (marketing() && String(e.id || "").startsWith("locale-") ? ST.io.commerciale.nome : "");
 const nomeDi = (e) => (delMarketing(e) ? collega(e) || t("marketing") : e.chi);
 // (utente 2026-12-03) niente split Le mie fiere / Tutte le fiere: una sola vista «Fiere» (la "tutte") e il calendario
-function vistaDirezione() { if (direzione() && ST.vista === "mie") ST.vista = "tutte"; }
+function vistaDirezione() { if (direzione() && !visteDi().includes(ST.vista)) ST.vista = "tutte"; }
 // (utente 2026-12-02) i FILTRI Paese e Settore della direzione, come nel pannello del marketing: in Le mie fiere e Tutte
 // le fiere, sotto il titolo. Più valori nello stesso filtro = uno QUALSIASI, i due filtri insieme = TUTTI E DUE; valgono
 // anche per i numeri di Proposte / Attive / Archiviate; ricordati in questo browser. Il settore lo sceglie il marketing.
@@ -366,7 +372,7 @@ function scelteFPS(k) {
   return valori.map((v) => { const n = qui.filter((x) => di(x) === v).length;
     return [v, `${nomePS(k, v)} · ${n === 1 ? t("fps_1") : t("fps_n", { n })}`, ps[k].includes(v)]; });
 }
-const TITOLI_VISTE = { mie: "titolo_elenco", tutte: "titolo_tutte", calendario: "titolo_calendario" };
+const TITOLI_VISTE = { mie: "titolo_elenco", tutte: "titolo_tutte", calendario: "titolo_calendario", commerciali: "mkt_commerciali" };
 const titoloVista = (v) => (v === "tutte" && direzione() ? "dir_fiere" : TITOLI_VISTE[v]);
 
 /* ---------------------------------------------------------------------------------------- calendario */
@@ -405,8 +411,10 @@ function coloriFiere(fiere) {
   return (id) => COLORI_FIERE[(colore[id] || 0) % COLORI_FIERE.length];
 }
 let _giorniCal = {};
+// (utente 2026-12-10) direzione e marketing hanno anche il Trimestre; i commerciali le tre viste di sempre
+const visteCal = () => (direzione() ? ["settimana", "mese", "trimestre", "anno"] : ["settimana", "mese", "anno"]);
 function calendarioHTML() {
-  const vista = ST.calVista || "mese", rif = ST.calMese || new Date();
+  const vista = visteCal().includes(ST.calVista) ? ST.calVista : "mese", rif = ST.calMese || new Date();
   const { mie, idMie, fiere } = fiereCal();
   const voci = {}, segni = {};
   const metti = (iso, html, segno, tip, r) => { (voci[iso] = voci[iso] || []).push(html); const s = (segni[iso] = segni[iso] || { f: 0, a: 0, s: 0, ok: 0, tip: [], fiere: [], file: [] }); s[segno]++; s.tip.push(tip);
@@ -443,16 +451,31 @@ function calendarioHTML() {
     titolo = giorni[0].getMonth() === giorni[6].getMonth() ? `${giorni[0].getDate()} – ${fmt(giorni[6], { day: "numeric", month: "long", year: "numeric" })}`
       : `${fmt(giorni[0], { day: "numeric", month: "long" })} – ${fmt(giorni[6], { day: "numeric", month: "long", year: "numeric" })}`;
     corpo = `<div class="eh-cal settimana">${GS.map((g) => `<div class="gs">${esc(g)}</div>`).join("")}${giorni.map((d) => cella(d, false)).join("")}</div>`;
-  } else if (vista === "anno") {
-    const anno = rif.getFullYear();
-    titolo = String(anno);
+  } else if (vista === "anno" || vista === "trimestre") {
+    const anno = rif.getFullYear(), tri = vista === "trimestre", da = tri ? Math.floor(rif.getMonth() / 3) * 3 : 0;
+    titolo = tri ? `${fmt(new Date(anno, da, 1), { month: "long" })} – ${fmt(new Date(anno, da + 2, 1), { month: "long", year: "numeric" })}` : String(anno);
+    // Trimestre: sotto ogni mese le sue fiere e i file da consegnare, in ordine di data (in Anno i nomi sono solo nel suggerimento)
+    const elencoMese = (m) => {
+      const a = isoDi(new Date(anno, m, 1)), b = isoDi(new Date(anno, m + 1, 0)), righe = [];
+      for (const r of fiere) if (r.inizio && r.inizio <= b && (r.fine || r.inizio) >= a) righe.push({ q: r.inizio, id: r.id, quando: periodo(r.inizio, r.fine, true), cl: idMie.has(r.id) ? "f" : "a",
+        col: giorniDi(r).some((g) => quante[g] > 1) ? colore(r.id) : "", nome: [r.fiera, r.edizione].filter(Boolean).join(" "), dove: [r.citta, r.paese].filter(Boolean).join(", ") });
+      const visti = new Set();
+      for (const r of mie) for (const x of ((((ST.dettagli[r.id] || {}).richiesta || {}).dati || {}).materiali || [])) {
+        if (!x.scadenza || x.scadenza < a || x.scadenza > b || visti.has(r.id + x.scadenza)) continue;
+        visti.add(r.id + x.scadenza);
+        righe.push({ q: x.scadenza, id: r.id, quando: periodo(x.scadenza, "", true), cl: r.stato === "consegnata" ? "ok" : "s", nome: t("cal_file", { nome: [r.fiera, r.edizione].filter(Boolean).join(" ") }) });
+      }
+      righe.sort((x, y) => x.q.localeCompare(y.q) || x.nome.localeCompare(y.nome));
+      return `<div class="eh-trim-lista">${righe.map((x) => `<button data-cal="${esc(x.id)}" data-tip="${esc([x.nome, x.dove].filter(Boolean).join(" · "))}"><i class="q ${x.cl}"${x.col ? ` style="background:${x.col}"` : ""}></i><b>${esc(x.nome)}</b><small>${esc(x.quando)}</small></button>`).join("")}</div>`;
+    };
     // il suggerimento del giorno: una fiera per riga (colore, luogo, date, chi ci lavora), poi i file da consegnare
     _giorniCal = {};
     const tipGiorno = (iso, s) => `<div class="s-testa">${esc(fmt(new Date(iso + "T12:00:00"), { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}${s.fiere.length > 1 ? ` · <b class="c-ko">${esc(t("cal_insieme", { n: s.fiere.length }))}</b>` : ""}</div>`
       + s.fiere.map((r) => `<div class="eh-tip-fiera"><i style="background:${s.fiere.length > 1 ? colore(r.id) : "var(--c-fondo_acc)"}"></i><span><b>${esc([r.fiera, r.edizione].filter(Boolean).join(" "))}</b>
         <small>${esc([[r.citta, r.paese].filter(Boolean).join(", "), periodo(r.inizio, r.fine), r.chi].filter(Boolean).join(" · "))}</small></span></div>`).join("")
       + [...new Set(s.file)].map((x) => `<div class="eh-tip-fiera"><i style="background:var(--c-fondo_warn)"></i><span>${esc(x)}</span></div>`).join("");
-    corpo = `<div class="eh-anno">${[...Array(12)].map((_, m) => {
+    corpo = `<div class="eh-anno${tri ? " eh-trim" : ""}">${[...Array(tri ? 3 : 12)].map((_, k0) => {
+      const m = da + k0;
       const primo = new Date(anno, m, 1), vuoti = (primo.getDay() + 6) % 7, n = new Date(anno, m + 1, 0).getDate();
       const giorni = [...Array(n)].map((_, k) => { const iso = isoDi(new Date(anno, m, k + 1)), s = segni[iso];
         // (utente 2026-12-01) più fiere nello stesso giorno: una striscia per fiera, ognuna del suo colore
@@ -462,7 +485,7 @@ function calendarioHTML() {
         if (s) _giorniCal[iso] = tipGiorno(iso, s);
         return `<span class="${(cl + (iso === oggi ? " oggi" : "")).trim()}"${s ? ` data-giorno="${iso}"` : ""}${strisce}>${k + 1}</span>`; }).join("");
       return `<div class="eh-mese-piccolo" data-vai-mese="${m}"><div class="nome">${esc(fmt(primo, { month: "long" }))}</div>
-        <div class="gg">${GS.map((g) => `<i>${esc(g.charAt(0))}</i>`).join("")}${"<span></span>".repeat(vuoti)}${giorni}</div></div>`; }).join("")}</div>`;
+        <div class="gg">${GS.map((g) => `<i>${esc(g.charAt(0))}</i>`).join("")}${"<span></span>".repeat(vuoti)}${giorni}${tri ? "<span></span>".repeat(42 - vuoti - n) : ""}</div>${tri ? elencoMese(m) : ""}</div>`; }).join("")}</div>`;
   } else {
     const anno = rif.getFullYear(), mese = rif.getMonth(), primo = new Date(anno, mese, 1), inizio = lunedi(primo);
     const settimane = Math.ceil(((primo.getDay() + 6) % 7 + new Date(anno, mese + 1, 0).getDate()) / 7);   // settimane intere
@@ -470,7 +493,8 @@ function calendarioHTML() {
     corpo = `<div class="eh-cal">${GS.map((g) => `<div class="gs">${esc(g)}</div>`).join("")}${[...Array(settimane * 7)].map((_, k) => {
       const d = new Date(inizio); d.setDate(inizio.getDate() + k); return cella(d, d.getMonth() !== mese); }).join("")}</div>`;
   }
-  const viste = interruttoreHTML("vistacal", [t("cal_settimana"), t("cal_mese"), t("cal_anno")], ["settimana", "mese", "anno"].indexOf(vista), { tre: true });
+  const vv = visteCal(), viste = interruttoreHTML("vistacal", vv.map((v) => t("cal_" + v)), vv.indexOf(vista), { tre: true })
+    .replace('class="interruttore tre', vv.length === 4 ? 'class="interruttore tre quattro' : 'class="interruttore tre');
   const flag = marketing() ? "" : `<button class="interruttore-rd${ST.soloMie ? " acceso" : ""}" data-solo-mie><span>${esc(t("cal_solo_mie"))}</span><span class="levetta"></span></button>`;
   return `<section class="scheda eh-calendario">${testa({ icona: "calendario", titolo: titolo.charAt(0).toUpperCase() + titolo.slice(1),
       destra: `${flag}${viste}<div class="eh-mese-testa"><button class="pul medio" data-mese="-1" data-tip="${esc(t("cal_prima"))}">${ic("indietro")}</button><button class="pul medio" data-mese="0"><span>${esc(t("cal_oggi"))}</span></button><button class="pul medio" data-mese="1" data-tip="${esc(t("cal_dopo"))}">${ic("avanti")}</button></div>` })}
@@ -496,7 +520,7 @@ async function apriDaTutte(id) {
     .filter(Boolean).join(" · ");
   ST._entro = true;
   try {
-    if (!await domanda([x.fiera, x.edizione].filter(Boolean).join(" "), testo, t("partecipa"))) return;
+    if (!await domanda([x.fiera, x.edizione].filter(Boolean).join(" "), testo, t(direzione() ? "dir_dettagli" : "partecipa"))) return;
     avvisoBarra(t("partecipa_corso"));          // qui non c'è un pulsante che lavora: lo dice la barra (REGOLE 19)
     const carta = document.querySelector(`[data-entra-fiera="${CSS.escape(id)}"]`); if (carta) carta.classList.add("in-corso");
     await partecipa(id, null);
@@ -537,7 +561,8 @@ function carteTutte() {
         ${mk ? cartaLavoroHTML(x) : `<div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t(dir ? "dir_partecipi" : "tutte_gia") })
           // (utente 2026-12-03) la direzione entra ED ESCE da qualunque fiera: «Esci» qui, dove ha trovato «Partecipa»
           + (dir && x.mia !== true ? `<button class="pul medio" data-lascia="${esc(x.id)}" data-tip="${esc(t("lascia"))}">${ic("esci")}<span>${esc(t("lascia_si"))}</span></button>` : "")
-          : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${ic("aggiungi")}<span>${esc(t("partecipa"))}</span></button>`}</div>`}
+          // (utente 2026-12-10) per la direzione il pulsante si chiama "Dettagli": fa la stessa cosa (entra e apre la fiera)
+          : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${dir ? "" : ic("aggiungi")}<span>${esc(t(dir ? "dir_dettagli" : "partecipa"))}</span></button>`}</div>`}
       </div></article>`;
   }).join("");
 }
@@ -2085,7 +2110,12 @@ function sceltaResponsabile(pul) {
   if (!rq || !rq.id || ST._dirInCorso) return;
   const scelte = commercialiScelta(rq.senza ? "" : (rq.persone || [])[0] || "", "");
   if (!rq.senza) scelte.push(["nessuno", t("dir_resp_nessuno"), false]);
-  apriTendina(pul, { scelte }, (v) => cambiaResponsabileDir(v));
+  if (marketing()) scelte.push(["__nuovo__", t("mkt_co_piu"), false]);
+  // (2026-12-10) "+ Nuovo commerciale", come nel pannello: creato, la fiera passa a lui
+  apriTendina(pul, { scelte }, async (v) => {
+    if (v !== "__nuovo__") { cambiaResponsabileDir(v); return; }
+    const c = await nuovoComm(true); if (c && ST.richiesta === rq) cambiaResponsabileDir(c.email);
+  });
 }
 async function cambiaResponsabileDir(v) {
   const rq = ST.richiesta;
@@ -2119,6 +2149,166 @@ async function cambiaResponsabileDir(v) {
     } catch (e) { _rileggi = true; }
     aggiornaElenco();
   } finally { ST._dirInCorso = false; if (ST.richiesta === rq) aggiornaLato(); }
+}
+
+/* ------------------------------------------------------------------------------ i commerciali (marketing) */
+// (utente 2026-12-10) la sezione Commerciali del pannello di Antonio, per chi entra da LASIT Marketing: elenco, nuovo commerciale,
+// link acceso o spento, link nuovo, elimina. I dati arrivano con `io` (gestione); l'email col link parte dalla coda del motore.
+const gestione = () => (ST.io && ST.io.gestione) || [];
+const linkDi = (chiave) => location.origin + location.pathname + "#k=" + chiave;
+function commercialiHTML() {
+  const cs = gestione().slice().sort((a, b) => (b.attivo - a.attivo) || String(a.nome).localeCompare(String(b.nome)));
+  if (!cs.length) return `<div class="eh-nessuna">${esc(t(ST.io && ST.io.gestione ? "mkt_co_vuoto" : "mkt_co_leggo"))}</div>`;
+  const righe = cs.map((c) => {
+    const sotto = [c.ruolo === "direzione" ? t("mkt_co_direzione") : c.ruolo === "marketing" ? "Marketing" : "", c.da_lm ? t("mkt_co_da_lm") : c.email || t("mkt_co_senza_email")].filter(Boolean).join(" · ");
+    const stato = t(c.attivo ? "mkt_co_attivo" : "mkt_co_spento");
+    return `<div class="t-riga" data-k="${esc(c.id)}"><span class="forte">${esc(c.nome)}<span class="sotto">${esc(sotto)}</span></span>
+      <span>${esc(c.paese || "")}</span><span>${esc((LINGUE[c.lingua] || {})._nome || c.lingua || "")}</span><span class="eh-c">${esc(c.richieste)}</span>
+      <span class="eh-c eh-c-levetta">${c.io ? sigla({ l: "ok", t: t("mkt_co_tu") }) : `<button class="interruttore-rd${c.attivo ? " acceso" : ""}" data-comm-attiva="${esc(c.id)}" aria-pressed="${c.attivo}"><span>${esc(stato)}</span><span class="levetta"></span></button>`}</span>
+      <span class="az">${c.da_lm ? "" : `<button class="pul medio" data-comm-link="${esc(c.id)}" data-tip="${esc(t("mkt_co_link_tip"))}">${ic("link")}<span>${esc(t("mkt_co_link"))}</span></button>`}${
+        c.io ? "" : `<button class="pul medio eh-comm-via" data-comm-elimina="${esc(c.id)}" aria-label="${esc(t("mkt_co_elimina"))}" data-tip="${esc(t("mkt_co_elimina_tip"))}">${ic("cestino")}</button>`}</span></div>`;
+  }).join("");
+  return `<section class="scheda eh-comm"><div class="corpo"><div class="tabella eh-tab"><div class="t-testa"><span>${esc(t("mkt_co_nome"))}</span><span>${esc(t("c_paese"))}</span><span>${esc(t("mkt_co_lingua"))}</span>
+    <span class="eh-c">${esc(t("mkt_co_fiere"))}</span><span class="eh-c">${esc(t("mkt_co_accesso"))}</span><span></span></div>${righe}</div></div></section>`;
+}
+// la riga cambia SUBITO; applicaIo può aver sostituito l'elenco nel frattempo: si cerca sempre per id
+function cambiaComm(id, dati) {
+  if (!ST.io || !ST.io.gestione) return;
+  ST.io.gestione = ST.io.gestione.map((c) => (c.id === id ? Object.assign({}, c, dati) : c));
+  if (ST.pagina === "elenco" && ST.vista === "commerciali") disegnaElenco();
+}
+// una chiamata alla volta per persona: se intanto si riclicca vale l'ultima scelta; se il motore rifiuta si torna com'era
+async function attivaComm(id) {
+  const c = gestione().find((x) => x.id === id); if (!c) return;
+  const A = ST._commAttiva || (ST._commAttiva = {});
+  const vuole = !c.attivo;
+  cambiaComm(id, { attivo: vuole });
+  if (A[id]) { A[id].vuole = vuole; return; }
+  const q = A[id] = { vuole, vero: !vuole };
+  try {
+    while (q.vuole !== q.vero) { const v = q.vuole; await chiama("attiva_commerciale", { id, attivo: v }); q.vero = v; }
+  } catch (e) { cambiaComm(id, { attivo: q.vero }); avvisaErrore(e); }
+  finally { delete A[id]; _rileggi = true; controllaNovita(); }
+}
+async function eliminaComm(id) {
+  const c = gestione().find((x) => x.id === id); if (!c || c.io) return;
+  const n = c.richieste, resta = t(n > 1 ? "mkt_co_el_fiere" : n === 1 ? "mkt_co_el_fiera" : "mkt_co_el_nessuna");
+  const si = await finestraComm({ rossa: true, titolo: t("mkt_co_el_titolo", { nome: c.nome }), icona: "cestino", si: t("mkt_co_elimina_si"),
+    corpo: () => `<p>${esc(t(c.da_lm ? "mkt_co_el_testo_lm" : "mkt_co_el_testo") + " " + resta)}</p><div class="d-rossa">${esc(t(c.da_lm ? "mkt_co_el_rossa_lm" : "mkt_co_el_rossa"))}</div>` });
+  if (!si || !ST.io) return;
+  const prima = gestione().find((x) => x.id === id); if (!prima) return;
+  ST.io.gestione = gestione().filter((x) => x.id !== id);
+  ST.io.commerciali = (ST.io.commerciali || []).filter((x) => x.email !== prima.email);
+  disegnaElenco();
+  try { await chiama("elimina_commerciale", { id }); }
+  catch (e) { if (!gestione().some((x) => x.id === id)) ST.io.gestione = gestione().concat([prima]); disegnaElenco(); avvisaErrore(e); }
+  _rileggi = true; controllaNovita();
+}
+// la finestra di questa sezione. `conferma(d)` (facoltativa) lavora A FINESTRA APERTA: rende il risultato e si chiude, oppure
+// lancia un errore che si legge dentro, senza perdere quello che si era scritto. Invio conferma, tranne nelle rosse
+function finestraComm({ titolo, icona, si, corpo, rossa = false, classe = "", no = true, conferma = null, clic = null, lavoro = "" }) {
+  nascondiSuggerimento();
+  const d = $("#dialogo");
+  const p = _codaDialoghi.then(() => new Promise((fine) => {
+    let occupata = false;
+    d.className = (rossa ? "critico " : "") + classe;
+    d.innerHTML = `<div class="d-testa"><span class="d-icona ${rossa ? "l-ko" : "l-acc"}">${ic(rossa ? "avviso" : icona)}</span><h3>${esc(titolo)}</h3></div>${corpo()}
+      <div class="eh-comm-errore" hidden></div>
+      <div class="d-pulsanti">${no ? `<button class="pul" data-comm-no>${ic("chiudi")}<span>${esc(t("annulla"))}</span></button>` : ""}<button class="pul ${rossa ? "critico" : "principale"}" data-comm-si>${ic(icona)}<span>${esc(si)}</span></button></div>`;
+    const chiudi = (r) => { $("#velo").hidden = true; d.className = ""; d.onclick = null; document.removeEventListener("keydown", tasti, true); fine(r); };
+    const errore = (x) => { const e = $(".eh-comm-errore", d); e.textContent = x; e.hidden = !x; };
+    const vai = async () => {
+      if (occupata) return;
+      if (!conferma) { chiudi(true); return; }
+      const b = $("[data-comm-si]", d), n = $("[data-comm-no]", d), sp = $("span", b);
+      occupata = true; errore(""); b.classList.add("in-corso"); sp.textContent = lavoro || si; if (n) n.disabled = true;
+      try { chiudi(await conferma(d)); }
+      catch (e) { occupata = false; b.classList.remove("in-corso"); sp.textContent = si; if (n) n.disabled = false; const k = "errc_" + e.codice; errore(t(k) !== k ? t(k) : e.message); }
+    };
+    const tasti = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (!occupata) chiudi(null); }
+      else if (e.key === "Enter" && !rossa && !(e.target.closest && e.target.closest("button"))) { e.preventDefault(); e.stopPropagation(); vai(); }
+    };
+    document.addEventListener("keydown", tasti, true);
+    d.onclick = (e) => {
+      if (e.target.closest("[data-comm-si]")) vai();
+      else if (e.target.closest("[data-comm-no]")) { if (!occupata) chiudi(null); }
+      else if (clic && !occupata) clic(e, d);
+    };
+    _mostraDialogo(d);
+    const primo = $("input", d) || $(rossa ? "[data-comm-no]" : "[data-comm-si]", d); primo.focus(); if (primo.select) primo.select();
+  }));
+  _codaDialoghi = p.catch(() => {});
+  return p;
+}
+// il link personale, da copiare: si vede una volta sola. Dentro LASIT Marketing gli appunti passano dalla selezione del campo
+function mostraLink(nome, email, j) {
+  const testo = [j.in_coda ? t("mkt_co_l_email", { email }) : t("mkt_co_l_senza", { nome }), t("mkt_co_l_personale", { nome })].join(" ");
+  return finestraComm({ titolo: t("mkt_co_l_titolo", { nome }), icona: "ok", si: t("mkt_co_fatto"), no: false, classe: "eh-comm-d",
+    corpo: () => `<p>${esc(testo)}</p><div class="eh-comm-link"><label class="campo campo-d"><input readonly value="${esc(linkDi(j.chiave))}" aria-label="${esc(t("mkt_co_link"))}"></label>
+      <button class="pul" data-comm-copia>${ic("link")}<span>${esc(t("mkt_co_copia"))}</span></button></div>`,
+    clic: (e, d) => {
+      const b = e.target.closest("[data-comm-copia]"); if (!b) return;
+      const i = $("input", d); i.focus(); i.select();
+      let ok = false; try { ok = document.execCommand("copy"); } catch (x) { /* resta selezionato: Ctrl+C */ }
+      $("span", b).textContent = t(ok ? "mkt_co_copiato" : "mkt_co_copia_mano");
+    } });
+}
+const codice = (c) => { const e = new Error(t("errc_" + c)); e.codice = c; return e; };
+// crea il commerciale e mostra il link; rende {nome, email, ruolo} o null (serve anche alle tendine del responsabile).
+// Riprovando dopo un errore di rete con gli stessi dati vale lo stesso `op`: mai due commerciali uguali
+async function nuovoComm(soloCommerciale = false) {
+  const v = { lingua: "en", ruolo: "" };
+  let op = "", chiaveOp = "";
+  const gruppo = (nome, voci, scelta) => `<div class="eh-lingue pr" data-comm-gruppo="${nome}">${voci.map(([k, et]) => `<button type="button" class="sigla ${k === scelta ? "l-acc scelta" : "spenta"}" data-comm-v="${esc(k)}" aria-pressed="${k === scelta}">${esc(et)}</button>`).join("")}</div>`;
+  const campo = (k, et, obb, n) => `<label class="eh-campo"><span class="et">${esc(et)}${obb ? "<b>*</b>" : ""}</span><span class="campo"><input data-comm-c="${k}" maxlength="${n}" spellcheck="false" autocomplete="off"></span></label>`;
+  const r = await finestraComm({ titolo: t("mkt_co_nuovo"), icona: "link", si: t("mkt_co_crea"), lavoro: t("mkt_co_creo"), classe: "eh-comm-d",
+    corpo: () => `<p>${esc(t("mkt_co_nuovo_testo"))}</p><div class="eh-comm-campi">${campo("nome", t("mkt_co_nome_cognome"), true, 120)}${campo("email", t("mkt_co_email"), soloCommerciale, 200)}${campo("paese", t("c_paese"), false, 80)}
+      <div class="eh-campo"><span class="et">${esc(t("mkt_co_lingua_sua"))}</span>${gruppo("lingua", ORDINE_LINGUE.map((l) => [l, LINGUE[l]._nome]), v.lingua)}</div>
+      ${soloCommerciale ? "" : `<div class="eh-campo"><span class="et">${esc(t("mkt_co_ruolo"))}</span>${gruppo("ruolo", [["", t("mkt_co_commerciale")], ["direzione", t("mkt_co_direzione_vede")]], "")}</div>`}</div>`,
+    clic: (e) => {
+      const b = e.target.closest("[data-comm-v]"); if (!b) return;
+      const g = b.closest("[data-comm-gruppo]"); v[g.dataset.commGruppo] = b.dataset.commV;
+      $$("[data-comm-v]", g).forEach((x) => { const s = x === b; x.className = "sigla " + (s ? "l-acc scelta" : "spenta"); x.setAttribute("aria-pressed", s); });
+    },
+    conferma: async (d) => {
+      const c = Object.assign({}, v); $$("[data-comm-c]", d).forEach((i) => { c[i.dataset.commC] = i.value.trim(); });
+      const rosso = (k, si) => { const i = $(`[data-comm-c="${k}"]`, d); i.closest(".eh-campo").classList.toggle("manca", si); if (si) i.focus(); };
+      rosso("email", false); rosso("nome", !c.nome); if (!c.nome) throw codice("nome");
+      const male = c.email ? !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(c.email) : soloCommerciale;
+      if (male) { rosso("email", true); throw codice("email_formato"); }
+      const k = JSON.stringify(c); if (k !== chiaveOp) { chiaveOp = k; op = nuovoOp(); }
+      try { return Object.assign(c, { j: await chiama("nuovo_commerciale", Object.assign({ op }, c)) }); }
+      catch (e) { if (e.codice === "email_doppia") rosso("email", true); throw e; }
+    } });
+  if (!r) return null;
+  if (ST.io) {
+    if (ST.io.gestione && !ST.io.gestione.some((x) => x.id === r.j.id)) ST.io.gestione = ST.io.gestione.concat([{ id: r.j.id, nome: r.nome, email: r.email, paese: r.paese, lingua: r.lingua, ruolo: r.ruolo, attivo: true, richieste: 0 }]);
+    if (!r.ruolo && r.email && !(ST.io.commerciali || []).some((x) => x.email === r.email)) ST.io.commerciali = (ST.io.commerciali || []).concat([{ nome: r.nome, email: r.email }]).sort((a, b) => a.nome.localeCompare(b.nome));
+    if (ST.pagina === "elenco") disegnaElenco();
+  }
+  _rileggi = true; controllaNovita();
+  // risposta da una ripetizione molto tarda: la chiave non si conserva
+  if (r.j.chiave) await mostraLink(r.nome, r.email, r.j);
+  else await dialogo({ tipo: "avviso", titolo: t("mkt_co_creato"), testo: t("mkt_co_creato_testo", { nome: r.nome }), si: t("ok") });
+  return { nome: r.nome, email: r.email, ruolo: r.ruolo };
+}
+async function nuovoLinkComm(id) {
+  const c = gestione().find((x) => x.id === id); if (!c) return;
+  if (!c.attivo) { dialogo({ tipo: "avviso", titolo: t("mkt_co_nl_spento_t", { nome: c.nome }), testo: t("mkt_co_nl_spento"), si: t("ok") }); return; }
+  const op = nuovoOp();
+  const j = await finestraComm({ titolo: t("mkt_co_nl_titolo", { nome: c.nome }), icona: "link", si: t("mkt_co_crea"), lavoro: t("mkt_co_creo"),
+    corpo: () => `<p>${esc(t(c.email ? "mkt_co_nl_testo" : "mkt_co_nl_senza"))}</p>`, conferma: () => chiama("nuovo_link", { id, op }) });
+  if (!j) return;
+  if (j.chiave) await mostraLink(c.nome, c.email, j);
+  else await dialogo({ tipo: "avviso", titolo: t("mkt_co_creato"), testo: t("mkt_co_creato_testo", { nome: c.nome }), si: t("ok") });
+}
+function clicCommerciali(el) {
+  if (el.closest("#b-nuovo-comm")) { nuovoComm(); return true; }
+  const a = el.closest("[data-comm-attiva]"); if (a) { attivaComm(a.dataset.commAttiva); return true; }
+  const l = el.closest("[data-comm-link]"); if (l) { nuovoLinkComm(l.dataset.commLink); return true; }
+  const x = el.closest("[data-comm-elimina]"); if (x) { eliminaComm(x.dataset.commElimina); return true; }
+  return false;
 }
 
 /* ---------------------------------------------------------------------------------------- azioni */
@@ -2578,8 +2768,8 @@ function lega() {
     if (rn) {
       const rq = ST.richiesta;
       if (ST.invio) return;
-      apriTendina(rn, { scelte: commercialiScelta("", rq.resp).concat([["nessuno", t("mkt_resp_nessuno"), rq.resp === "nessuno"]]) },
-        (v) => { rq.resp = v; rq.respManca = false; if (ST.richiesta === rq) aggiornaLato(); });
+      apriTendina(rn, { scelte: commercialiScelta("", rq.resp).concat([["nessuno", t("mkt_resp_nessuno"), rq.resp === "nessuno"], ["__nuovo__", t("mkt_co_piu"), false]]) },
+        async (v) => { if (v === "__nuovo__") { const c = await nuovoComm(true); if (!c) return; v = c.email; } rq.resp = v; rq.respManca = false; if (ST.richiesta === rq) aggiornaLato(); });
       return;
     }
     const chd = el.closest("#p-richiesta [data-chiedi]"); if (chd) { apriDomanda(chd.dataset.chiedi); return; }
@@ -2611,20 +2801,21 @@ function lega() {
       else setTimeout(() => { disegnaElenco(); disegnaBarra(); }, 180);
       return;
     }
-    // calendario: vista (Settimana/Mese/Anno), frecce (di una settimana, un mese o un anno), Oggi, mese piccolo, flag
+    // calendario: vista (Settimana/Mese/Trimestre/Anno), frecce (avanti e indietro di una vista), Oggi, mese piccolo, flag
     const vc = el.closest('[data-int="vistacal"] button');
-    if (vc) { const i = scegliInterruttore(vc.closest("[data-int]"), vc); if (i !== null) { ST.calVista = ["settimana", "mese", "anno"][i];
+    if (vc) { const i = scegliCassetto(vc); if (i !== null) { ST.calVista = visteCal()[i];
       const d = new Date(); if (i === 0 && ST.calMese.getFullYear() === d.getFullYear() && ST.calMese.getMonth() === d.getMonth()) ST.calMese = d;
       setTimeout(disegnaElenco, 140); } return; }
     const vm = el.closest("[data-vai-mese]");
-    if (vm) { nascondiSuggerimento(); ST.calMese = new Date(ST.calMese.getFullYear(), +vm.dataset.vaiMese, 1); ST.calVista = "mese"; disegnaElenco(); return; }
+    if (vm && !el.closest("[data-cal]")) { nascondiSuggerimento(); ST.calMese = new Date(ST.calMese.getFullYear(), +vm.dataset.vaiMese, 1); ST.calVista = "mese"; disegnaElenco(); return; }
     const ms = el.closest("[data-mese]");
     if (ms) {
       const n = +ms.dataset.mese, v = ST.calVista, r = ST.calMese;
       ST.calMese = !n ? new Date() : v === "settimana" ? new Date(r.getFullYear(), r.getMonth(), r.getDate() + 7 * n)
-        : v === "anno" ? new Date(r.getFullYear() + n, r.getMonth(), 1) : new Date(r.getFullYear(), r.getMonth() + n, 1);
+        : v === "anno" ? new Date(r.getFullYear() + n, r.getMonth(), 1) : v === "trimestre" ? new Date(r.getFullYear(), Math.floor(r.getMonth() / 3) * 3 + 3 * n, 1) : new Date(r.getFullYear(), r.getMonth() + n, 1);
       disegnaElenco(); return;
     }
+    if (marketing() && clicCommerciali(el)) { nascondiSuggerimento(); return; }
     if (el.closest("[data-solo-mie]")) {
       ST.soloMie = !ST.soloMie;
       try { localStorage.setItem(SOLO_MIE_LS, ST.soloMie ? "1" : ""); } catch (e) { /* solo comodità */ }
