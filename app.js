@@ -2159,16 +2159,17 @@ async function cambiaResponsabileDir(v) {
 const gestione = () => (ST.io && ST.io.gestione) || [];
 const linkDi = (chiave) => location.origin + location.pathname + "#k=" + chiave;
 function commercialiHTML() {
-  const cs = gestione().slice().sort((a, b) => (b.attivo - a.attivo) || String(a.nome).localeCompare(String(b.nome)));
+  // (utente 2026-12-10) anche l'accesso "Sviluppo": il pannello personale di Antonio, che non si spegne e non si elimina da qui
+  const cs = gestione().concat((ST.io && ST.io.gestione && ST.io.sviluppo) || []).sort((a, b) => (b.attivo - a.attivo) || String(a.nome).localeCompare(String(b.nome)));
   if (!cs.length) return `<div class="eh-nessuna">${esc(t(ST.io && ST.io.gestione ? "mkt_co_vuoto" : "mkt_co_leggo"))}</div>`;
   const righe = cs.map((c) => {
-    const sotto = [c.ruolo === "direzione" ? t("mkt_co_direzione") : c.ruolo === "marketing" ? "Marketing" : "", c.da_lm ? t("mkt_co_da_lm") : c.email || t("mkt_co_senza_email")].filter(Boolean).join(" · ");
+    const sotto = c.sviluppo ? t("mkt_co_sviluppo") : [c.ruolo === "direzione" ? t("mkt_co_direzione") : c.ruolo === "marketing" ? "Marketing" : "", c.da_lm ? t("mkt_co_da_lm") : c.email || t("mkt_co_senza_email")].filter(Boolean).join(" · ");
     const stato = t(c.attivo ? "mkt_co_attivo" : "mkt_co_spento");
     return `<div class="t-riga" data-k="${esc(c.id)}"><span class="forte">${esc(c.nome)}<span class="sotto">${esc(sotto)}</span></span>
       <span>${esc(c.paese || "")}</span><span>${esc((LINGUE[c.lingua] || {})._nome || c.lingua || "")}</span><span class="eh-c">${esc(c.richieste)}</span>
-      <span class="eh-c eh-c-levetta">${c.io ? sigla({ l: "ok", t: t("mkt_co_tu") }) : `<button class="interruttore-rd${c.attivo ? " acceso" : ""}" data-comm-attiva="${esc(c.id)}" aria-pressed="${c.attivo}"><span>${esc(stato)}</span><span class="levetta"></span></button>`}</span>
-      <span class="az">${c.da_lm ? "" : `<button class="pul medio" data-comm-link="${esc(c.id)}" data-tip="${esc(t("mkt_co_link_tip"))}">${ic("link")}<span>${esc(t("mkt_co_link"))}</span></button>`}${
-        c.io ? "" : `<button class="pul medio eh-comm-via" data-comm-elimina="${esc(c.id)}" aria-label="${esc(t("mkt_co_elimina"))}" data-tip="${esc(t("mkt_co_elimina_tip"))}">${ic("cestino")}</button>`}</span></div>`;
+      <span class="eh-c eh-c-levetta">${c.io ? sigla({ l: "ok", t: t("mkt_co_tu") }) : c.sviluppo ? sigla({ l: "mu", t: t("mkt_co_sempre") }) : `<button class="interruttore-rd${c.attivo ? " acceso" : ""}" data-comm-attiva="${esc(c.id)}" aria-pressed="${c.attivo}"><span>${esc(stato)}</span><span class="levetta"></span></button>`}</span>
+      <span class="az">${c.da_lm || c.sviluppo ? "" : `<button class="pul medio" data-comm-link="${esc(c.id)}" data-tip="${esc(t("mkt_co_link_tip"))}">${ic("link")}<span>${esc(t("mkt_co_link"))}</span></button>`}${
+        c.io || c.sviluppo ? "" : `<button class="pul medio eh-comm-via" data-comm-elimina="${esc(c.id)}" aria-label="${esc(t("mkt_co_elimina"))}" data-tip="${esc(t("mkt_co_elimina_tip"))}">${ic("cestino")}</button>`}</span></div>`;
   }).join("");
   return `<section class="scheda eh-comm"><div class="corpo"><div class="tabella eh-tab"><div class="t-testa"><span>${esc(t("mkt_co_nome"))}</span><span>${esc(t("c_paese"))}</span><span>${esc(t("mkt_co_lingua"))}</span>
     <span class="eh-c">${esc(t("mkt_co_fiere"))}</span><span class="eh-c">${esc(t("mkt_co_accesso"))}</span><span></span></div>${righe}</div></div></section>`;
