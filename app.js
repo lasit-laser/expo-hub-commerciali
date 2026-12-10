@@ -16,18 +16,18 @@ let _installa = null;              // l'invito del browser a installare l'app, s
 // giorno: 1 chiamata su 5 a Google restava senza risposta per sempre, le altre rispondevano in 1-2 s. Quindi attese brevi
 // (letture 15 s, scritture 30 s) e si riprova da soli. Ogni scrittura porta un `op` unico, uguale in tutti i tentativi:
 // se la prima era arrivata, il motore restituisce la sua risposta invece di rifarla (niente commenti o fiere doppie).
-const LETTURE = ["io", "leggi", "firma"];
-const ATTESE = { salva: 30000, inizia_file: 30000, leggi_documenti: 300000 };     // Gemini legge i documenti: anche minuti
+const LETTURE = ["io", "leggi", "firma", "scarica"];
+const ATTESE = { scarica: 90000, consegna: 60000, nuova_fiera: 45000, salva: 30000, inizia_file: 30000, leggi_documenti: 300000 };     // Gemini legge i documenti: anche minuti
 const TENTATIVI = { leggi_documenti: 1 };                                          // (una lettura con Gemini costa: una volta)
 const nuovoOp = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, "");
 // VELOCITÀ (2026-11-27, utente: "ci ha messo parecchi secondi"): le chiamate appese di Google erano la causa principale.
 // Ora, se una chiamata non risponde entro `SOGLIA` (letture 4 s, scritture 8 s; di solito rispondono in 1,5-3 s), ne
 // parte SUBITO una seconda uguale in parallelo e vince la prima che risponde (le scritture hanno l'op: nessun doppione).
-const SOGLIA = { leggi_documenti: 600000 };
+const SOGLIA = { leggi_documenti: 600000, scarica: 45000, consegna: 25000, nuova_fiera: 15000 };
 // (debug 2026-12-02) le SCRITTURE in corso e quante ne sono partite: una rilettura partita prima di un clic (o durante
 // la sua scrittura) portava i dati di prima e li rimetteva sullo schermo (lo stato tornava indietro, la fiera eliminata
 // ricompariva, il modulo tornava ai dati di prima del salvataggio). controllaNovita la scarta e rilegge.
-const NON_SCRIVONO = ["io", "leggi", "firma", "crm_cerca", "crm_fiera", "leggi_documenti", "inizia_file"];
+const NON_SCRIVONO = ["io", "leggi", "firma", "scarica", "crm_cerca", "crm_fiera", "leggi_documenti", "inizia_file"];
 let _scritture = 0, _inVolo = 0;
 async function chiama(azione, dati = {}) {
   const scrive = !NON_SCRIVONO.includes(azione);
@@ -127,14 +127,16 @@ const CASSETTI = ["proposte", "attesa", "attive", "archiviate"];
 const cassettoDi = (x) => (x.fase === "archiviata" ? "archiviate" : x.fase === "proposta" ? "proposte" : x.fase === "attiva" ? (x.iscrizione === "attesa" ? "attesa" : "attive")
   : x.approvazione === "bocciata" || x.archiviata ? "archiviate" : x.approvazione === "proposta" ? "proposte" : "attive");
 const lavoroDi = (x) => x.lavoro || { totale: 0, marketing: 0, commerciale: 0, pronti: 0 };
+// (2026-12-10) "Tocca a te": per i commerciali (e la direzione) quello che aspetta il commerciale, per il marketing il contrario
+const TOCCA_ME = () => (marketing() ? "marketing" : "commerciale"), TOCCA_ALTRI = () => (marketing() ? "commerciale" : "marketing");
 const PILL_ARCHIVIO = { non_approvata: ["ko", "pill_bocciata"], non_ammessi: ["ko", "pill_non_ammessi"], conclusa: ["mu", "pill_conclusa"], manuale: ["mu", "pill_archiviata"] };
 function pillolaFiera(x) {
   if (x.fase === "proposta" || (!x.fase && x.approvazione === "proposta")) return sigla({ l: "acc", t: t("pill_proposta") });
   if (x.fase === "archiviata") { const p = PILL_ARCHIVIO[x.motivo_archivio] || ["mu", "pill_archiviata"]; return sigla({ l: p[0], t: t(p[1]) }); }
   if (x.iscrizione === "attesa") return sigla({ l: "warn", t: t("pill_attesa") });
   const l = lavoroDi(x);
-  if (l.commerciale) return sigla({ l: "ko", t: t("pill_tocca_te", { n: l.commerciale }) });
-  if (l.marketing) return sigla({ l: "acc", t: t("pill_al_marketing", { n: l.marketing }) });
+  if (l[TOCCA_ME()]) return sigla({ l: "ko", t: t("pill_tocca_te", { n: l[TOCCA_ME()] }) });
+  if (l[TOCCA_ALTRI()]) return sigla({ l: "acc", t: t("pill_al_marketing", { n: l[TOCCA_ALTRI()] }) });
   if (l.totale && l.pronti === l.totale) return sigla({ l: "ok", t: t("pill_pronti") });
   return sigla({ l: "acc", t: t("pill_iscritta") });
 }
@@ -143,7 +145,8 @@ function pillolaFiera(x) {
 function lavoroHTML(x) {
   const l = lavoroDi(x);
   if (!l.totale) return sigla({ l: "mu", t: t("lav_nessuno") });
-  return [l.commerciale ? sigla({ l: "ko", t: t("pill_tocca_te", { n: l.commerciale }) }) : "", l.marketing ? sigla({ l: "acc", t: t("pill_al_marketing", { n: l.marketing }) }) : "",
+  const io = l[TOCCA_ME()], altri = l[TOCCA_ALTRI()];
+  return [io ? sigla({ l: "ko", t: t("pill_tocca_te", { n: io }) }) : "", altri ? sigla({ l: "acc", t: t("pill_al_marketing", { n: altri }) }) : "",
     sigla({ l: l.pronti === l.totale ? "ok" : "mu", t: t("lav_pronti", { n: l.pronti, tot: l.totale }) })].join("");
 }
 // la fase di un materiale (motore, faseMateriale_): colore della pillola
@@ -214,6 +217,7 @@ function cambiaLingua(l) {
 }
 
 /* ---------------------------------------------------------------------------------------- elenco */
+const passaFiltro = (x, f) => !f || (f === "tocca" ? lavoroDi(x)[TOCCA_ME()] > 0 : f === "da_completare" ? (x.manca || []).length > 0 : true);
 function disegnaElenco() {
   vistaDirezione();
   // i filtri piccoli accanto al titolo (utente 2026-11-25, come nel pannello del marketing): Tutte, In corso,
@@ -221,16 +225,16 @@ function disegnaElenco() {
   const tutteTutte = (ST.io && ST.io.richieste) || [];
   // (utente 2026-12-02) la sezione giusta da sola: una fiera NUOVA fra le mie (es. assegnata dal marketing) -> la sua
   // sezione; la sezione rimasta da prima è vuota e un'altra no (e non l'ho appena scelta io) -> quella con le fiere
-  if (ST._mieIds) {
+  if (ST._mieIds && !marketing()) {
     const arrivata = tutteTutte.find((x) => !ST._mieIds.has(x.id));
     if (arrivata) { ST.cassetto = cassettoDi(arrivata); ST.filtro = null; ST.cassettoScelto = false; }
   }
   if (ST.io) ST._mieIds = new Set(tutteTutte.map((x) => x.id));     // (debug 2026-12-02) solo coi dati veri
   if (!ST.cassettoScelto && tutteTutte.length && !tutteTutte.some((x) => cassettoDi(x) === (ST.cassetto || "attive")))
     ST.cassetto = ["attive", "attesa", "proposte", "archiviate"].find((c) => tutteTutte.some((x) => cassettoDi(x) === c));
-  const cassetto = ST.cassetto || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto && passaPS(x));
+  const cassetto = (marketing() ? ST.cassettoT : ST.cassetto) || "attive", tutte = tutteTutte.filter((x) => cassettoDi(x) === cassetto && passaPS(x));
   // (2026-11-30) "Tocca a te": le fiere dove il marketing aspetta qualcosa da te (informazioni, misure, una bozza da rivedere)
-  const passa = (x, f) => !f || (f === "tocca" ? lavoroDi(x).commerciale > 0 : f === "da_completare" ? (x.manca || []).length > 0 : true);
+  const passa = passaFiltro;
   const maiuscola = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const filtri = [["", t("filtro_tutte")], ["tocca", t("filtro_tocca")], ["da_completare", maiuscola(t("tondo_da_completare"))]]
     .map(([f, et]) => `<span class="sigla cliccabile ${(ST.filtro || "") === f ? "l-acc scelta" : "l-mu"}" data-filtro="${f}">${esc(et)} · ${tutte.filter((x) => passa(x, f)).length}</span>`).join("");
@@ -276,11 +280,11 @@ function disegnaElenco() {
     .replace('class="interruttore tre', 'class="interruttore tre quattro');
   const cassetti = ST.io && ST.vista === "mie" && tutteTutte.length ? quattro("cassetto", nIn, CASSETTI.indexOf(cassetto))
     : ST.io && tutteLe && direzione() ? quattro("cassettot", nT, CASSETTI.indexOf(ST.cassettoT || "attive")) : "";
-  const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}${direzione() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
+  const nuovaR = ST.io ? `<div class="eh-vista">${cassetti}${direzione() && !marketing() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
   // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
   const selettore = ST.io && direzione() && !cal ? `<div class="frase eh-fps-frase">${filtriPSHTML()}</div>` : `<div class="frase"> </div>`;
   const titolo = t(titoloVista(ST.vista));
-  const accanto = cal ? `<div class="eh-filtri">${legendaCal()}</div>` : !tutteLe && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
+  const accanto = cal ? `<div class="eh-filtri">${legendaCal()}</div>` : (!tutteLe || marketing()) && tutte.length ? `<div class="eh-filtri">${filtri}</div>` : "";
   // nessuna fiera del tutto: la scheda di benvenuto; nessuna in QUESTO cassetto: una riga
   const vuotoQui = tutteTutte.length ? `<div class="eh-nessuna">${esc(t("vuoto_" + cassetto))}</div>` : vuoto;
   const testa_ = `<div class="intestazione"><div class="titoli"><div class="occhiello">${esc(t("occhiello_elenco"))}</div>
@@ -301,7 +305,19 @@ const visteDi = () => (direzione() ? ["tutte", "calendario"] : VISTE);
 // le fiere (Proposte / Attive / Archiviate, anche senza responsabile), con le schede a griglia come i commerciali; un
 // clic su una scheda = "Partecipa" e poi si entra, e dentro modifica come un commerciale. In più, nella fiera, approva o
 // boccia le proposte e cambia il responsabile (azioni `approvazione` e `responsabile` del motore). Parte da Tutte le fiere.
-const direzione = () => !!(ST.io && ST.io.commerciale && ST.io.commerciale.ruolo === "direzione");
+const ruoloDi = () => (ST.io && ST.io.commerciale && ST.io.commerciale.ruolo) || "";
+const direzione = () => ruoloDi() === "direzione" || marketing();
+// (utente 2026-12-10) MARKETING: i colleghi di Antonio (Claudia, Domenico, Gio). La pagina della direzione (Fiere | Calendario,
+// decisione, responsabile, archivia), ma DENTRO tutte le fiere senza "Partecipa", e in più il lavoro sui materiali: stato,
+// domanda al commerciale, versioni da consegnare, allegati da scaricare, cestino su ogni documento, fiere nuove col
+// responsabile. Non eliminano le fiere. Dove i testi dei commerciali non vanno bene c'è lo stesso testo con "mk_" davanti (t).
+const marketing = () => ruoloDi() === "marketing";
+// il `chi` dei propri eventi mostrati subito: come lo restituisce il motore (conAttesa li confronta)
+const chiSono = () => (marketing() ? "marketing" : (ST.io && ST.io.commerciale && ST.io.commerciale.nome) || "");
+// chi l'ha fatto, da scrivere: al marketing il motore dice anche QUALE collega (`autore`); per gli altri è "Marketing"
+const delMarketing = (e) => e.chi === "marketing" || e.chi === "Marketing";
+const collega = (e) => e.autore || (marketing() && String(e.id || "").startsWith("locale-") ? ST.io.commerciale.nome : "");
+const nomeDi = (e) => (delMarketing(e) ? collega(e) || t("marketing") : e.chi);
 // (utente 2026-12-03) niente split Le mie fiere / Tutte le fiere: una sola vista «Fiere» (la "tutte") e il calendario
 function vistaDirezione() { if (direzione() && ST.vista === "mie") ST.vista = "tutte"; }
 // (utente 2026-12-02) i FILTRI Paese e Settore della direzione, come nel pannello del marketing: in Le mie fiere e Tutte
@@ -359,13 +375,15 @@ const SOLO_MIE_LS = "expohub_solo_mie";
 const isoDi = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function legendaCal() {
   const q = (cl, testo) => `<span><i class="q ${cl}"></i>${esc(testo)}</span>`;
-  return `<div class="eh-legenda">${q("f", t("cal_mie"))}${ST.soloMie ? "" : q("a", t("cal_altre"))}${q("s", t("cal_scadenze"))}${q("ok", t("cal_consegnati"))}</div>`;
+  return `<div class="eh-legenda">${q("f", t("cal_mie"))}${ST.soloMie || marketing() ? "" : q("a", t("cal_altre"))}${q("s", t("cal_scadenze"))}${q("ok", t("cal_consegnati"))}</div>`;
 }
 function fiereCal() {
   const mie = ((ST.io && ST.io.richieste) || []).filter((r) => !r.archiviata);
   const idMie = new Set(mie.map((r) => r.id));
   // (2026-12-02) la direzione riceve anche proposte e archiviate: nel calendario solo le attive, come nel pannello
   const tutte = ((ST.io && ST.io.tutte) || []).filter((r) => !r.fase || r.fase === "attiva"), idTutte = new Set(tutte.map((r) => r.id));
+  // (2026-12-10) per il marketing sono tutte "sue": le attive, con le scadenze dei file
+  if (marketing()) return { mie: mie.filter((r) => idTutte.has(r.id)), idMie, fiere: tutte };
   // (debug 2026-12-02) "Tutte" del motore sono solo le attive: le proprie proposte sparivano
   const fiere = ST.soloMie ? mie : tutte.concat(mie.filter((r) => !idTutte.has(r.id)));
   return { mie, idMie, fiere };
@@ -450,7 +468,7 @@ function calendarioHTML() {
       const d = new Date(inizio); d.setDate(inizio.getDate() + k); return cella(d, d.getMonth() !== mese); }).join("")}</div>`;
   }
   const viste = interruttoreHTML("vistacal", [t("cal_settimana"), t("cal_mese"), t("cal_anno")], ["settimana", "mese", "anno"].indexOf(vista), { tre: true });
-  const flag = `<button class="interruttore-rd${ST.soloMie ? " acceso" : ""}" data-solo-mie><span>${esc(t("cal_solo_mie"))}</span><span class="levetta"></span></button>`;
+  const flag = marketing() ? "" : `<button class="interruttore-rd${ST.soloMie ? " acceso" : ""}" data-solo-mie><span>${esc(t("cal_solo_mie"))}</span><span class="levetta"></span></button>`;
   return `<section class="scheda eh-calendario">${testa({ icona: "calendario", titolo: titolo.charAt(0).toUpperCase() + titolo.slice(1),
       destra: `${flag}${viste}<div class="eh-mese-testa"><button class="pul medio" data-mese="-1" data-tip="${esc(t("cal_prima"))}">${ic("indietro")}</button><button class="pul medio" data-mese="0"><span>${esc(t("cal_oggi"))}</span></button><button class="pul medio" data-mese="1" data-tip="${esc(t("cal_dopo"))}">${ic("avanti")}</button></div>` })}
     <div class="corpo">${corpo}</div></section>`;
@@ -499,8 +517,11 @@ function righePersone(persone, senza) {
 function carteTutte() {
   // (2026-12-02) la direzione: tutte le fiere, divise come le sue (Proposte / Attive / Archiviate); clic sulla scheda = entra
   const dir = direzione(), cass = ST.cassettoT || "attive";
-  const tutte = ((ST.io && ST.io.tutte) || []).filter((x) => !dir || (cassettoDi(x) === cass && passaPS(x)));
-  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(dir ? (filtriPSAttivi() ? "filtro_nessuna" : "vuoto_" + cass) : "tutte_vuoto"))}</div>`;
+  const mk = marketing(), intere = new Map(mk ? (ST.io.richieste || []).map((x) => [x.id, x]) : []);
+  // (2026-12-10) il marketing: la scheda con tutto (materiali, scadenza, cosa manca), come quella del commerciale
+  const tutte = ((ST.io && ST.io.tutte) || []).map((x) => (mk ? Object.assign({}, x, intere.get(x.id)) : x))
+    .filter((x) => !dir || (cassettoDi(x) === cass && passaPS(x) && (!mk || passaFiltro(x, ST.filtro))));
+  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(dir ? (filtriPSAttivi() || (mk && ST.filtro) ? "filtro_nessuna" : "vuoto_" + cass) : "tutte_vuoto"))}</div>`;
   return tutte.map((x) => {
     const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
     return `<article class="scheda eh-carta${x.tua || dir ? "" : " eh-ferma"}"${x.tua ? ` data-apri="${esc(x.id)}"` : dir ? ` data-entra-fiera="${esc(x.id)}"` : ""}>
@@ -510,17 +531,24 @@ function carteTutte() {
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
         ${righePersone([x.organizza].concat(x.partecipanti || []), dir && x.senza)}
-        <div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t(dir ? "dir_partecipi" : "tutte_gia") })
+        ${mk ? cartaLavoroHTML(x) : `<div class="eh-carta-piede">${x.tua ? sigla({ l: "ok", t: t(dir ? "dir_partecipi" : "tutte_gia") })
           // (utente 2026-12-03) la direzione entra ED ESCE da qualunque fiera: «Esci» qui, dove ha trovato «Partecipa»
           + (dir && x.mia !== true ? `<button class="pul medio" data-lascia="${esc(x.id)}" data-tip="${esc(t("lascia"))}">${ic("esci")}<span>${esc(t("lascia_si"))}</span></button>` : "")
-          : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${ic("aggiungi")}<span>${esc(t("partecipa"))}</span></button>`}</div>
+          : `<button class="pul principale medio" data-partecipa="${esc(x.id)}">${ic("aggiungi")}<span>${esc(t("partecipa"))}</span></button>`}</div>`}
       </div></article>`;
   }).join("");
+}
+function cartaLavoroHTML(x) {
+  const manca = cassettoDi(x) === "archiviate" ? "" : (x.manca || []).map((m) => sigla({ l: "warn", t: t("manca_" + m) })).join("");
+  return `<div class="eh-riga">${ic("materiale")}<span>${esc(t("materiali_n", { n: x.materiali }))} · ${esc(t("documenti_n", { n: x.documenti }))}</span></div>
+        ${x.scadenza ? `<div class="eh-riga">${ic("scadenza")}<span>${esc(t("scadenza_il", { data: data(x.scadenza) }))}</span></div>` : ""}
+        ${manca ? `<div class="eh-pillole"><span class="et">${esc(t("manca"))}</span>${manca}</div>` : ""}
+        <div class="eh-riga tenue"><span>${esc(t("aggiornata_il", { data: data(x.aggiornata) }))}</span></div>`;
 }
 
 /* ---------------------------------------------------------------------------------------- richiesta */
 function vuota() {
-  return { fiera: { nome: "", edizione: "", citta: "", paese: (ST.io && ST.io.commerciale.paese) || "", inizio: "", fine: "", padiglione: "", stand: "", sito: "" },
+  return { fiera: { nome: "", edizione: "", citta: "", paese: (!marketing() && ST.io && ST.io.commerciale.paese) || "", inizio: "", fine: "", padiglione: "", stand: "", sito: "" },
     allestitore: { azienda: "", referente: "", email: "", telefono: "" }, stand: { misure: "", pannelli: [] },
     grafiche: { lingue: [LINGUA], macchine: "" }, materiali: [], note: "" };
 }
@@ -587,12 +615,13 @@ function materialeHTML(m) {
       ${modifica && !conLavoro(id) ? `<button class="pul medio eh-solo-icona" data-togli="${esc(id)}" data-tip="${esc(t("pr_togli_tip"))}">${ic("cestino")}</button>` : ""}</div>
     <div class="eh-mat-corpo">
       <div data-fase="${esc(id)}">${faseMatHTML(id)}</div>
-      <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${((ST.richiesta.fasi || {})[id] || {}).nota === "info" ? "" : "hidden"}>
+      <div class="eh-rispondi" data-rispondi-box="${esc(id)}" ${casellaAperta(id) ? "" : "hidden"}>
         <span class="campo eh-area"><textarea data-risposta-testo="${esc(id)}" maxlength="4000" placeholder="${esc(t("info_segnaposto"))}"></textarea></span>
         <button class="pul principale medio" data-rispondi="${esc(id)}">${ic("invia")}<span>${esc(t("info_rispondi"))}</span></button></div>
       <div class="eh-dati">${misure}${quando}${lingueHTML}</div>${noteHTML}
       <div class="eh-allegati" data-allegati="${esc(id)}">${ST.richiesta.id ? listaFile("materiale", id) : ""}</div>
       ${ST.richiesta.id && !direzione() ? `<div class="eh-azioni"><button class="pul medio" data-allega="${esc(id)}">${ic("carica")}<span>${esc(t("pr_allega"))}</span></button></div>` : ""}
+      ${marketing() ? `<div data-lavoro="${esc(id)}">${lavoroMatHTML(id)}</div>` : ""}
     </div></div>
   <div class="eh-consegne" data-versioni="${esc(id)}">${versioniHTML(id)}</div></div>`;
 }
@@ -710,19 +739,39 @@ async function materialeFatto() {
 
 // (utente 2026-11-30) la FASE del materiale e a chi tocca (dal motore), le domande del marketing e le risposte. La
 // casella per rispondere sta fuori da qui (data-rispondi-box): si nasconde o si mostra senza perdere il testo scritto.
+// la casella sotto la fase: per il commerciale la RISPOSTA a una domanda aperta; per il marketing la DOMANDA (si apre col pulsante)
+const lavorabile = () => !!(ST.richiesta && ST.richiesta.id && ST.richiesta.materiali_aperti && !ST.richiesta.bloccata);
+function casellaAperta(id) {
+  if (marketing()) return lavorabile() && !!(ST._chiedo && ST._chiedo.has(ST.richiesta.id + "|" + id));
+  return (((ST.richiesta && ST.richiesta.fasi) || {})[id] || {}).nota === "info";
+}
+function apriDomanda(id) {
+  const s = (ST._chiedo = ST._chiedo || new Set()), k = ST.richiesta.id + "|" + id;
+  if (s.has(k)) s.delete(k); else s.add(k);
+  aggiornaFile();
+  const el = s.has(k) && $(`[data-risposta-testo="${CSS.escape(id)}"]`); if (el) el.focus();
+}
+// (2026-12-10) i pulsanti del marketing sotto un materiale: la domanda al commerciale e la consegna di una versione
+function lavoroMatHTML(id) {
+  const f = ((ST.richiesta && ST.richiesta.fasi) || {})[id];
+  if (!f || !lavorabile() || f.stato === "consegnata") return "";
+  const n = versioniDi(id).length, aperta = casellaAperta(id);
+  return `<div class="eh-azioni eh-lavoro"><button class="pul medio" data-chiedi="${esc(id)}">${ic(aperta ? "chiudi" : "domanda")}<span>${esc(t(aperta ? "mkt_chiedi_chiudi" : "mkt_chiedi"))}</span></button>
+    ${consegnaDi(id) ? "" : `<button class="pul principale medio" data-consegna="${esc(id)}">${ic("carica")}<span>${esc(t(n ? "mkt_consegna_nuova" : "mkt_consegna"))}</span></button>`}</div>`;
+}
 function faseMatHTML(id) {
   const f = ((ST.richiesta && ST.richiesta.fasi) || {})[id];
   if (!f) return "";
   // (2026-11-30) gli stati di prima (Nuova, In lavorazione, In revisione, Approvata, Consegnata) + la nota
   const stato = f.stato || "inviata";
-  const tocca = f.tocca === "commerciale" ? sigla({ l: "ko", t: t("tocca_te") }) : f.tocca === "marketing" ? sigla({ l: "mu", t: t("tocca_marketing") }) : "";
+  const tocca = f.tocca === TOCCA_ME() ? sigla({ l: "ko", t: t("tocca_te") }) : f.tocca ? sigla({ l: "mu", t: t("tocca_marketing") }) : "";
   const nota = f.nota ? sigla({ l: f.nota === "modifiche" ? "acc" : "ko", t: t("nota_" + f.nota) }) : "";
   const filo = ST.eventi.filter((e) => String(e.materiale) === id && (e.tipo === "info" || e.tipo === "risposta_info")).map((e) => {
     const mk = e.chi === "marketing" || e.chi === "Marketing";
-    return `<div class="eh-info ${mk ? "domanda" : "risposta"}"><b>${esc(mk ? t("info_marketing") : e.chi)}</b> · <span class="c-tenue">${esc(data(e.quando, true))}</span><div>${esc(e.testo)}</div></div>`;
+    return `<div class="eh-info ${mk ? "domanda" : "risposta"}"><b>${esc(mk && !marketing() ? t("info_marketing") : nomeDi(e))}</b> · <span class="c-tenue">${esc(data(e.quando, true))}</span><div>${esc(e.testo)}</div></div>`;
   }).join("");
   // (utente 2026-12-01) lo stato si cambia anche da qui, come dalla tendina del pannello: lo vedono tutti e due
-  const rq = ST.richiesta, cambia = rq.materiali_aperti && !rq.bloccata && !direzione();   // la direzione: sola lettura
+  const rq = ST.richiesta, cambia = rq.materiali_aperti && !rq.bloccata && (!direzione() || marketing());   // la direzione: sola lettura
   const st = cambia ? `<button class="pul medio eh-isc-pul eh-stato-mat" data-campo="smat-${esc(id)}" data-stato-mat="${esc(id)}" data-v="${esc(stato)}" data-tip="${esc(t("stato_mat_tip"))}">`
     + `<span class="eh-punto l-${LIVELLO_STATO[stato] || "mu"}"></span><span>${esc(nomeStatoMat(stato))}</span>${ic("giu")}</button>` : sigla({ l: LIVELLO_STATO[stato] || "mu", t: nomeStatoMat(stato) });
   return `<div class="eh-fase">${st}${nota}${tocca}</div>
@@ -740,22 +789,26 @@ async function rispondiInfo(materiale) {
   // (utente 2026-12-02) SUBITO sullo schermo, prima del motore: la risposta sotto la domanda e il campo vuoto
   el.value = "";
   const prima = (rq.fasi || {})[materiale] || {};
-  const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo: "risposta_info", materiale, testo, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() };
-  rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, { nota: "", tocca: "marketing", domanda: "" }) });
+  // (2026-12-10) il marketing dalla stessa casella fa la DOMANDA (tocca al commerciale, che riceve l'email)
+  const mk = marketing(), tipo = mk ? "info" : "risposta_info", chiave = rq.id + "|" + materiale;
+  const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo, materiale, testo, chi: chiSono(), quando: new Date().toISOString() };
+  rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, mk ? { nota: "info", tocca: "commerciale", domanda: testo } : { nota: "", tocca: "marketing", domanda: "" }) });
+  if (mk && ST._chiedo) ST._chiedo.delete(chiave);
   ST.inAttesa.push(locale);
   ST.eventi = ST.eventi.concat([locale]);
   aggiornaFile();
   try {
-    try { await chiama("risposta_info", { id: rq.id, materiale, testo, op: nuovoOp() }); }
+    try { await (mk ? chiama("materiale", { id: rq.id, materiale, mossa: "info", testo, op: nuovoOp() }) : chiama("risposta_info", { id: rq.id, materiale, testo, op: nuovoOp() })); }
     catch (e0) {                                       // il motore dice di no: si torna indietro e il testo torna nel campo
       ST.inAttesa = ST.inAttesa.filter((x) => x !== locale);
+      if (mk) (ST._chiedo = ST._chiedo || new Set()).add(chiave);
       if (ST.richiesta === rq) { rq.fasi = Object.assign({}, rq.fasi, { [materiale]: prima }); ST.eventi = ST.eventi.filter((x) => x !== locale); aggiornaFile(); }
       const c = $(`[data-risposta-testo="${CSS.escape(materiale)}"]`); if (c && !c.value.trim()) c.value = testo;
       throw e0;
     }
     try {
       const j = await chiama("leggi", { id: rq.id });
-      if (ST.richiesta === rq && j.eventi.some((e) => e.tipo === "risposta_info" && e.materiale === materiale && e.testo === testo)) {
+      if (ST.richiesta === rq && j.eventi.some((e) => e.tipo === tipo && e.materiale === materiale && e.testo === testo)) {
         aggiornaStatoDa(j.richiesta); ST.eventi = conAttesa(rq.id, j.eventi); aggiornaFile();
       } else _rileggi = true;
     } catch (e) { _rileggi = true; }                    // (debug 2026-12-02) la risposta è salvata: niente errore
@@ -790,7 +843,7 @@ async function cambiaStatoMatUno(rq, materiale, stato) {
   const nota = prima.nota === "info" || prima.nota === "misure" ? prima.nota : "";
   const tocca = stato === "consegnata" ? "" : nota || stato === "in_revisione" ? "commerciale" : "marketing";
   rq.fasi = Object.assign({}, rq.fasi, { [materiale]: Object.assign({}, prima, { stato, fase: stato, nota, tocca }) });
-  const ev = { id: "locale-" + Date.now(), tipo: "stato_materiale", materiale, esito: stato, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() };
+  const ev = { id: "locale-" + Date.now(), tipo: "stato_materiale", materiale, esito: stato, chi: chiSono(), quando: new Date().toISOString() };
   ST.eventi = ST.eventi.concat([ev]);
   aggiornaFile();
   try {
@@ -916,7 +969,7 @@ function vociCampanella() {
   const out = [];
   ((ST.io && ST.io.richieste) || []).forEach((r) => {
     const d = (ST.dettagli || {})[r.id]; if (!d) return;
-    const da = (v || {})[r.id] || "", materiali = (d.richiesta.dati || {}).materiali || [];
+    const da = daQuando(v, r.id), materiali = (d.richiesta.dati || {}).materiali || [];
     (d.eventi || []).filter(daMarketing).forEach((e) => out.push({ e, r, nuova: String(e.quando) > da, cosa: cosaEvento(e, materiali) }));
   });
   const fatto = out.sort((a, b) => String(b.e.quando).localeCompare(String(a.e.quando))).slice(0, 80);
@@ -939,10 +992,9 @@ function disegnaCampanella() {
   morph(p, `<div class="eh-pop-testa"><b>${esc(t("camp_titolo"))}</b>${nuove ? sigla({ l: "ko", t: t("camp_nuove", { n: nuove }) }) : ""}
       ${nuove ? `<button class="pul medio" id="b-tutte-lette">${ic("ok")}<span>${esc(t("camp_lette"))}</span></button>` : ""}</div>
     <div class="eh-pop-corpo">${voci.length ? voci.map((v) => {
-      const mk = v.e.chi === "marketing" || v.e.chi === "Marketing";
       return `<button class="eh-notifica${v.nuova ? " nuova" : ""}" data-notifica="${esc(v.r.id)}" data-ev="${esc(v.e.id)}"><span class="punto"></span><span class="t">
         <span class="f">${esc([v.r.fiera, v.r.edizione].filter(Boolean).join(" "))} · <span class="q">${esc(quando(v.e.quando))}</span></span>
-        <span class="c"><b>${esc(mk ? t("marketing") : v.e.chi)}</b> · ${esc(String(v.cosa || "").split("\n")[0])}</span></span></button>`; }).join("")
+        <span class="c"><b>${esc(nomeDi(v.e))}</b> · ${esc(String(v.cosa || "").split("\n")[0])}</span></span></button>`; }).join("")
       : `<div class="vuoto-riga">${esc(t("camp_vuota"))}</div>`}</div>`);
 }
 function chiudiCampanella() { if (!_campanella) return; _campanella = false; disegnaBarra(); disegnaCampanella(); }
@@ -1003,7 +1055,7 @@ function salvaVisti(v) { try { localStorage.setItem(VISTI_LS, JSON.stringify(v))
 // novità = dal marketing o, nelle fiere condivise (2026-11-27), dagli altri commerciali. (utente 2026-12-01: "notifica
 // ogni cambiamento") TUTTO quello che fanno gli altri: commenti, documenti, dati, materiali, stati, versioni, risposte...
 // (2026-12-02) "è mio?" per id (e.mio dal motore: omonimi, commerciali rinominati); per nome solo gli eventi locali
-const mioEvento = (e) => (e.mio !== undefined ? !!e.mio : e.chi === ((ST.io && ST.io.commerciale && ST.io.commerciale.nome) || ""));
+const mioEvento = (e) => (e.mio !== undefined ? !!e.mio : e.chi === chiSono());
 const daMarketing = (e) => !mioEvento(e) && e.tipo !== "creata" && inCronologia(e);
 // (debug 2026-12-02) senza gli eventi "locale-" (ora del PC: con l'orologio avanti le novità del marketing risultavano lette)
 const ultimoEvento = (eventi) => (eventi || []).reduce((m, e) => (!String(e.id || "").startsWith("locale-") && String(e.quando) > m ? String(e.quando) : m), "");
@@ -1011,10 +1063,14 @@ function inizializzaVisti() {
   if (visti()) return;
   const v = {};
   Object.entries(ST.dettagli || {}).forEach(([id, d]) => { v[id] = ultimoEvento(d.eventi); });
+  v._da = Object.values(v).reduce((a, b) => (b > a ? b : a), "");
   salvaVisti(v);
 }
+// (2026-12-10) il marketing non riceve i dettagli delle archiviate: una che torna attiva non deve portare tutta la sua storia
+// come novità, solo quello successo dopo la prima volta su questo dispositivo
+const daQuando = (v, id) => (v || {})[id] || (marketing() && (v || {})._da) || "";
 function novitaDi(id, eventi, dopo = null) {
-  const da = dopo !== null ? dopo : ((visti() || {})[id] || "");
+  const da = dopo !== null ? dopo : daQuando(visti(), id);
   return (eventi || []).filter((e) => daMarketing(e) && String(e.quando) > da);
 }
 function segnaVisto(id, eventi) { const v = visti() || {}; const u = ultimoEvento(eventi); if (u > (v[id] || "")) { v[id] = u; salvaVisti(v); } }
@@ -1056,22 +1112,22 @@ function versioniDi(materiale) {
 // le cartelle (VPN e file per aprire le cartelle ci sono sempre); senza cartella sul server, Drive
 function apriConsegna(f) {
   const r = ST.richiesta || {};
-  if (r.server) {
+  if (r.server && !f.su_drive) {                         // (2026-12-10) su_drive: consegnata da un collega, non ancora copiata sul server
     const p = r.server + "\\" + (f.server || "Grafiche consegnate\\" + f.file_nome);
     return `<a class="eh-apri" href="${esc(linkCartella(p))}" data-tip="${esc(t("ver_apri_tip"))}"><span>${esc(t("ver_apri"))}</span>${ic("avanti")}</a>`;
   }
   return `<a class="eh-apri" href="${esc(f.link)}" target="_blank" rel="noopener"><span>${esc(t("ver_apri"))}</span>${ic("avanti")}</a>`;
 }
 function versioniHTML(materiale) {
-  const ver = versioniDi(materiale);
-  if (!ver.length) return "";
-  const ultima = ver[0].n;
-  return `<div class="eh-consegne-testa"><span class="tessera piccola l-acc">${ic("documento")}</span><b>${esc(t("ver_titolo"))}</b></div>` + ver.map((v) => {
+  const ver = versioniDi(materiale), corso = consegnaInCorsoHTML(materiale);
+  if (!ver.length && !corso) return "";
+  const ultima = ver.length ? ver[0].n : 0;
+  return `<div class="eh-consegne-testa"><span class="tessera piccola l-acc">${ic("documento")}</span><b>${esc(t("ver_titolo"))}</b></div>` + corso + ver.map((v) => {
     const pill = v.esito === "approvata" ? sigla({ l: "ok", t: t("ver_approvata") }) : v.esito === "modifiche" ? sigla({ l: "warn", t: t("ver_mod_chieste") })
       : v.n === ultima ? sigla({ l: "acc", t: t("ver_da_rivedere") }) : sigla({ l: "mu", t: t("ver_superata") });
     const files = v.files.map((f) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(f.file_nome)}</span><span class="peso">${esc(peso(f.dimensione))}</span>
       ${apriConsegna(f)}</div>`).join("");
-    const azioni = v.n === ultima && !v.esito ? `<div class="eh-azioni" style="justify-content:flex-end">
+    const azioni = v.n === ultima && !v.esito && !marketing() ? `<div class="eh-azioni" style="justify-content:flex-end">
       <button class="pul medio" data-modifiche="${esc(materiale)}" data-ver="${v.n}">${ic("commento")}<span>${esc(t("ver_modifiche"))}</span></button>
       <button class="pul principale medio" data-approva="${esc(materiale)}" data-ver="${v.n}">${ic("ok")}<span>${esc(t("ver_approva"))}</span></button></div>` : "";
     return `<div class="eh-versione"><div class="eh-versione-testa"><b>${esc(t("ver_versione", { n: v.n }))}</b><span class="c-tenue">${esc(data(v.quando, true))}</span>${pill}</div>
@@ -1094,7 +1150,7 @@ async function rispondiVersione(materiale, versione, esito) {
   if (!id || (ST.rispondo || (ST.rispondo = new Set())).has(chiave)) return;
   ST.rispondo.add(chiave);
   // (utente 2026-12-02) SUBITO sullo schermo: la versione risulta approvata / con modifiche chieste, i pulsanti spariscono
-  const locale = { id: "locale-" + Date.now(), richiesta: id, tipo: "revisione", materiale, versione, esito, testo, chi: (ST.io && ST.io.commerciale.nome) || "", quando: new Date().toISOString() };
+  const locale = { id: "locale-" + Date.now(), richiesta: id, tipo: "revisione", materiale, versione, esito, testo, chi: chiSono(), quando: new Date().toISOString() };
   ST.inAttesa.push(locale);
   ST.eventi = ST.eventi.concat([locale]);
   aggiornaFile();
@@ -1110,6 +1166,110 @@ async function rispondiVersione(materiale, versione, esito) {
     aggiornaElenco();
   } catch (e) { avvisaErrore(e); }
   finally { ST.rispondo.delete(chiave); }
+}
+
+/* ------------------------------------------------------------------------------ consegna di una versione (marketing) */
+// (utente 2026-12-10) il marketing sceglie i file, controlla l'elenco, scrive una nota (facoltativa) e consegna: i file salgono
+// su Drive con l'avanzamento, poi il motore registra la versione e prepara l'email al commerciale. Se qualcosa si ferma, "Riprova"
+// continua da dov'era (i file già saliti restano, stesso `op`: mai due versioni).
+const consegnaDi = (materiale) => (ST.consegne || []).find((c) => ST.richiesta && c.rid === ST.richiesta.id && c.materiale === materiale);
+function consegnaInCorsoHTML(materiale) {
+  const c = consegnaDi(materiale);
+  if (!c) return "";
+  const ko = c.stato === "errore";
+  const files = c.voci.map((v) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(v.nome)}</span><span class="peso">${esc(peso(v.dimensione))}</span>${
+    v.file_id ? sigla({ l: "ok", t: t("doc_caricato") }) : ko ? sigla({ l: "ko", t: t("server_errore") })
+      : `<div class="eh-avanzamento" title="${esc(t("doc_caricamento", { p: Math.round(v.p * 100) }))}"><div style="transform:scaleX(${v.p.toFixed(3)})"></div></div>`}</div>`).join("");
+  return `<div class="eh-versione"><div class="eh-versione-testa"><b>${esc(t("ver_versione", { n: c.n }))}</b>${sigla(ko ? { l: "ko", t: t("mkt_non_consegnata") } : { l: "acc", t: t("mkt_in_consegna") })}</div>
+    ${c.nota ? `<div class="eh-versione-nota">${esc(c.nota)}</div>` : ""}<div class="eh-file">${files}</div>
+    ${ko ? `<div class="eh-versione-nota c-ko" style="margin-top:8px">${esc(c.errore)}</div><div class="eh-azioni"><button class="pul medio" data-consegna-via="${esc(materiale)}">${ic("chiudi")}<span>${esc(t("annulla"))}</span></button>
+      <button class="pul principale medio" data-consegna-riprova="${esc(materiale)}">${ic("aggiorna")}<span>${esc(t("crm_riprova"))}</span></button></div>` : ""}</div>`;
+}
+// la finestra prima di consegnare: i file scelti (se ne può togliere uno) e la nota. Restituisce {files, nota} o null.
+function finestraConsegna(materiale, scelti, n) {
+  const m = leggiModulo().materiali.find((x) => x.id === materiale) || {}, d = $("#dialogo");
+  const files = scelti.slice();
+  let nota = "";
+  nascondiSuggerimento();
+  const p = _codaDialoghi.then(() => new Promise((fine) => {
+    const disegna = () => {
+      d.className = "largo eh-procedura eh-consegna-d";
+      d.innerHTML = `<div class="eh-pr-testa"><h3>${esc(t("mkt_consegna_titolo", { n }))}</h3></div>
+        <div class="eh-pr-corpo"><div class="eh-tipo-scelto"><span class="tessera l-acc">${ic("t_" + (m.tipo || "altro"))}</span><b>${esc([t("tipo_" + (m.tipo || "altro")), m.descrizione].filter(Boolean).join(" · "))}</b></div>
+          <h4>${esc(t("mkt_consegna_file"))}</h4>
+          <div class="eh-file">${files.map((f, i) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(f.name)}</span><span class="peso">${esc(peso(f.size))}</span>${
+            files.length > 1 ? `<button class="eh-togli" data-cons-togli="${i}" aria-label="${esc(t("mat_togli"))}" title="${esc(t("mat_togli"))}">${ic("chiudi")}</button>` : "<span></span>"}</div>`).join("")}</div>
+          <h4 class="due">${esc(t("mkt_consegna_nota"))}</h4>
+          <span class="campo eh-area grande"><textarea id="cons-nota" maxlength="2000" placeholder="${esc(t("mkt_consegna_nota_es"))}">${esc(nota)}</textarea></span>
+          <p class="eh-aiuto">${esc(t("mkt_consegna_email"))}</p></div>
+        <div class="d-pulsanti"><button class="pul" data-cons-no>${ic("chiudi")}<span>${esc(t("annulla"))}</span></button>
+          <button class="pul principale" data-cons-si>${ic("invia")}<span>${esc(t("mkt_consegna_si", { n }))}</span></button></div>`;
+    };
+    const chiudi = (r) => { $("#velo").hidden = true; d.className = ""; d.onclick = null; document.removeEventListener("keydown", tasti, true); fine(r); };
+    const tasti = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); chiudi(null); } };
+    document.addEventListener("keydown", tasti, true);
+    d.onclick = (e) => {
+      nota = ($("#cons-nota", d) || {}).value || "";
+      const via = e.target.closest("[data-cons-togli]");
+      if (via) { files.splice(+via.dataset.consTogli, 1); disegna(); return; }
+      if (e.target.closest("[data-cons-no]")) chiudi(null);
+      else if (e.target.closest("[data-cons-si]")) chiudi({ files, nota: nota.trim() });
+    };
+    disegna();
+    _mostraDialogo(d);
+    const ta = $("#cons-nota", d); if (ta) ta.focus();
+  }));
+  _codaDialoghi = p.catch(() => {});
+  return p;
+}
+async function consegnaVersione(materiale, scelti) {
+  const rq = ST.richiesta;
+  if (!marketing() || !lavorabile() || !scelti.length || consegnaDi(materiale)) return;
+  const n = (versioniDi(materiale)[0] || { n: 0 }).n + 1;
+  const r = await finestraConsegna(materiale, scelti, n);
+  if (!r || ST.richiesta !== rq || consegnaDi(materiale)) return;
+  const c = { rid: rq.id, materiale, n, nota: r.nota, op: nuovoOp(), stato: "su", errore: "",
+    voci: r.files.map((file) => ({ nome: file.name, dimensione: file.size, file, categoria: "consegna", materiale, p: 0, file_id: "" })) };
+  (ST.consegne = ST.consegne || []).push(c);
+  await mandaConsegna(c);
+}
+async function mandaConsegna(c) {
+  if (c.lavora) return;                                  // una alla volta (REGOLE 30)
+  c.lavora = true; c.stato = "su"; c.errore = ""; aggiornaFile();
+  ST.attivi = (ST.attivi || 0) + 1;                      // chiudendo la pagina a metà si chiede
+  try {
+    for (const v of c.voci) if (!v.file_id) { v.p = 0; v.file_id = (await suDrive(v, c.rid)).id; aggiornaFile(); }
+    const j = await chiama("consegna", { id: c.rid, materiale: c.materiale, file_ids: c.voci.map((v) => v.file_id), nota: c.nota, op: c.op });
+    avvisoBarra(t("mkt_consegnata", { n: j.versione }));
+    try {
+      const l = await chiama("leggi", { id: c.rid });
+      if (ST.richiesta && ST.richiesta.id === c.rid) { aggiornaStatoDa(l.richiesta); ST.eventi = conAttesa(c.rid, l.eventi); }
+    } catch (e) { _rileggi = true; }                     // consegnata: la rilettura la rifà il controllo
+    ST.consegne = ST.consegne.filter((x) => x !== c);
+    aggiornaElenco();
+  } catch (e) { c.stato = "errore"; c.errore = (e && e.message) || t("err_rete"); }
+  finally { ST.attivi--; c.lavora = false; aggiornaFile(); }
+}
+// un allegato del commerciale: si scarica a pezzi dal motore (chi usa la pagina non ha accesso al Drive)
+async function scaricaAllegato(evento) {
+  const rq = ST.richiesta, e = ST.eventi.find((x) => x.id === evento), s = (ST._scarico = ST._scarico || new Set());
+  if (!rq || !e || s.has(evento)) return;
+  s.add(evento); aggiornaFile();
+  try {
+    const pezzi = []; let da = 0, totale = 1;
+    while (da < totale) {
+      const j = await chiama("scarica", { id: rq.id, evento, da });
+      const b = Uint8Array.from(atob(j.dati || ""), (x) => x.charCodeAt(0));
+      totale = Number(j.totale) || 0;
+      if (!b.length && da < totale) throw new Error(t("err_rete"));
+      pezzi.push(b); da += b.length;
+      if (totale > da) avvisoBarra(t("mkt_scarico", { p: Math.round(da * 100 / totale) }));
+    }
+    const a = document.createElement("a"), u = URL.createObjectURL(new Blob(pezzi));
+    a.href = u; a.download = e.file_nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000);
+  } catch (err) { avvisaErrore(err); }
+  finally { s.delete(evento); aggiornaFile(); }
 }
 
 function disegnaRichiesta(d) {
@@ -1392,7 +1552,7 @@ function documentiHTML() {
     && !(c.stato === "errore" && arrivati.has((CARTELLE[+c.materiale] || "") + " › " + c.nome)));
   // (utente 2026-12-02) il CESTINO accanto ai file caricati da ME: via dal server (nel cestino di FIERE) e da Expo Hub
   const mio = (e) => ST.io && ST.io.commerciale && mioEvento(e);
-  const cestino = (e) => mio(e) ? `<button class="eh-togli" data-togli-file="${esc(e.id)}" data-tip="${esc(t("togli_tip"))}" aria-label="${esc(t("togli_tip"))}">${ic("cestino")}</button>` : "";
+  const cestino = (e) => mio(e) || marketing() ? `<button class="eh-togli" data-togli-file="${esc(e.id)}" data-tip="${esc(t("togli_tip"))}" aria-label="${esc(t("togli_tip"))}">${ic("cestino")}</button>` : "";
   const righe = nelServer.map((e) => riga(e.file_nome, e.dimensione, sigla({ l: "ok", t: t("server_ok") }) + cestino(e)))
     .concat(inArrivo.map((e) => riga((CARTELLE[+e.materiale] || "") + " › " + e.file_nome, e.dimensione, sigla({ l: "acc", t: t("server_arrivo") }) + cestino(e))))
     .concat(suDrive.map((c) => riga((CARTELLE[+c.materiale] || "") + " › " + c.nome, c.dimensione,
@@ -1452,7 +1612,8 @@ function aggiornaFilePresto() { if (!_filePresto) _filePresto = setTimeout(() =>
 function listaFile(categoria, materiale = "", senzaVuoto = false) {
   const caricati = ST.eventi.filter((e) => e.tipo === "file" && e.categoria === categoria && (categoria !== "materiale" || e.materiale === materiale));
   const inCorso = ST.caricamenti.filter((c) => c.categoria === categoria && (categoria !== "materiale" || c.materiale === materiale) && c.stato !== "ok");
-  const righe = caricati.map((e) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(e.file_nome)}</span><span class="peso">${esc(peso(e.dimensione))}</span>${sigla({ l: "ok", t: t("doc_caricato") })}</div>`)
+  const righe = caricati.map((e) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(e.file_nome)}</span><span class="peso">${esc(peso(e.dimensione))}</span>${marketing() && e.file_id
+    ? `<button class="eh-apri${ST._scarico && ST._scarico.has(e.id) ? " in-corso" : ""}" data-scarica="${esc(e.id)}"><span>${esc(t("mkt_scarica"))}</span>${ic("installa")}</button>` : sigla({ l: "ok", t: t("doc_caricato") })}</div>`)
     .concat(inCorso.map((c) => `<div class="eh-file-riga"><span class="eh-ic-file">${ic("file")}</span><span class="nome">${esc(c.nome)}</span><span class="peso">${esc(peso(c.dimensione))}</span>${
       c.stato === "coda" ? sigla({ l: "mu", t: t("doc_in_coda") }) : c.stato === "errore" ? sigla({ l: "ko", t: t("doc_errore") })
         : `<div class="eh-avanzamento" title="${esc(t("doc_caricamento", { p: Math.round(c.p * 100) }))}"><div style="transform:scaleX(${c.p.toFixed(3)})"></div></div>`}</div>`));
@@ -1466,7 +1627,8 @@ function aggiornaFile() {
   $$("[data-allegati]").forEach((el) => morph(el, listaFile("materiale", el.dataset.allegati)));
   // (2026-11-30) la fase dei materiali e la casella per rispondere al marketing
   $$("[data-fase]").forEach((el) => morph(el, faseMatHTML(el.dataset.fase)));
-  $$("[data-rispondi-box]").forEach((el) => { el.hidden = (((ST.richiesta && ST.richiesta.fasi) || {})[el.dataset.rispondiBox] || {}).nota !== "info"; });
+  $$("[data-rispondi-box]").forEach((el) => { el.hidden = !casellaAperta(el.dataset.rispondiBox); });
+  $$("[data-lavoro]").forEach((el) => morph(el, lavoroMatHTML(el.dataset.lavoro)));
   $$("[data-versioni]").forEach((el) => morph(el, versioniHTML(el.dataset.versioni)));
   aggiornaLato();
 }
@@ -1621,10 +1783,9 @@ async function carica(voce) {
   ST.attivi = (ST.attivi || 0) + 1;                    // caricamenti in corso in TUTTE le fiere (chiusura dell'app)
   try { await caricaDavvero(voce, rid); } finally { ST.attivi--; }
 }
-async function caricaDavvero(voce, rid) {
-  let esito = null;
-  voce.errore = "";
-  try {
+// un file su Drive, a pezzi, nella cartella della sua categoria: restituisce {id} del file (da registrare dopo)
+async function suDrive(voce, rid) {
+    let esito = null;
     // (utente 2026-12-02) un file trascinato da un allegato di Outlook o da un'anteprima ha nome e grandezza ma NON si
     // legge: si prova subito, e il motivo si dice (prima solo "non caricato")
     try { await voce.file.slice(0, Math.min(1024, voce.dimensione || 0)).arrayBuffer(); }
@@ -1646,6 +1807,12 @@ async function caricaDavvero(voce, rid) {
       }
       if (!esito.finito) inizio = esito.arrivati;
     }
+    return esito;
+}
+async function caricaDavvero(voce, rid) {
+  voce.errore = "";
+  try {
+    const esito = await suDrive(voce, rid);
     await chiama("file_caricato", { id: rid, file_id: esito.id, categoria: voce.categoria, materiale: voce.materiale });
     voce.stato = "ok";
   } catch (e) {
@@ -1748,14 +1915,14 @@ function aggiornaLato() {
   $$("#p-richiesta .eh-colonne > .colonna:first-child > .scheda").forEach((s) => { s.inert = bloccata; s.classList.toggle("eh-spento", bloccata); });
   if ($("#crm-trovata")) morph($("#crm-trovata"), crmStriscia());
   // (utente 2026-12-02) responsabile e partecipanti nella scheda della fiera al centro (come nel pannello), non nello stato
-  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? "" : (direzione() ? `<div class="eh-dir-persone"><div>${righePersone(r.persone, r.senza)}</div><div class="eh-dir-pul">${r.mia === true ? "" : `<button class="pul medio" data-esci-dentro="${esc(r.id)}">${ic("esci")}<span>${esc(t("lascia"))}</span></button>`}${responsabileDirHTML(r)}</div></div>` : righePersone(r.persone, r.senza)));
+  if ($("#persone-fiera")) morph($("#persone-fiera"), nuova ? (marketing() ? respNuovaHTML(r) : "") : (direzione() ? `<div class="eh-dir-persone"><div>${righePersone(r.persone, r.senza)}</div><div class="eh-dir-pul">${r.mia === true || marketing() ? "" : `<button class="pul medio" data-esci-dentro="${esc(r.id)}">${ic("esci")}<span>${esc(t("lascia"))}</span></button>`}${responsabileDirHTML(r)}</div></div>` : righePersone(r.persone, r.senza)));
   if ($("#cartelle")) morph($("#cartelle"), cartelleHTML());          // il percorso arriva quando il pannello le ha create
   morph($("#pannello-stato"), `${testa({ icona: "info", titolo: t("sez_stato"), destra: nuova ? "" : pillolaFiera(r) })}
     <div class="corpo">
       ${nuova ? "" : `<div class="eh-riga tenue"><span>${esc(t("inviata_il", { data: data(r.creata) }))} · ${esc(t("aggiornata_il", { data: data(r.aggiornata) }))}</span></div>`}
-      ${nuova ? "" : !r.approvazione && !bloccata
+      ${nuova ? "" : !r.approvazione && (!bloccata || (nonAmmessi && marketing()))      // (2026-12-10) una "non ammessi" la riapre il marketing
         // (utente 2026-11-30) lo stato della fiera si cambia anche da qui, come nel pannello del marketing
-        ? `<div class="eh-isc"><span class="et">${esc(t("stato_fiera"))}</span><span class="eh-isc-dx">${r.motivo_archivio === "conclusa" ? sigla({ l: "mu", t: t("pill_conclusa") }) : ""}<button class="pul medio eh-isc-pul" data-campo="isc-${esc(r.id)}" data-isc-tendina="1" data-v="${esc(r.iscrizione || "iscritta")}"><span>${esc(t(r.iscrizione === "attesa" ? "pill_attesa" : "pill_iscritta"))}</span>${ic("giu")}</button></span></div>`
+        ? `<div class="eh-isc"><span class="et">${esc(t("stato_fiera"))}</span><span class="eh-isc-dx">${r.motivo_archivio === "conclusa" ? sigla({ l: "mu", t: t("pill_conclusa") }) : ""}<button class="pul medio eh-isc-pul" data-campo="isc-${esc(r.id)}" data-isc-tendina="1" data-v="${esc(nonAmmessi ? "non_ammessi" : r.iscrizione || "iscritta")}"><span>${esc(t(nonAmmessi ? "pill_non_ammessi" : r.iscrizione === "attesa" ? "pill_attesa" : "pill_iscritta"))}</span>${ic("giu")}</button></span></div>`
         : `<div class="eh-riga"><span>${esc(t("stato_fiera"))}: <b>${esc(t("sf_" + (r.fase === "archiviata" ? (r.motivo_archivio || "manuale") : r.fase === "proposta" ? "proposta" : (r.iscrizione === "attesa" ? "attesa" : "iscritta"))))}</b></span></div>`}
       ${!nuova && direzione() ? decisioneDirHTML(r) : ""}
       ${!nuova && r.materiali_aperti ? `<div class="eh-isc"><span class="et">${esc(t("lavorazione"))}</span><span class="eh-isc-dx">${lavoroHTML(r)}</span></div>` : ""}
@@ -1771,12 +1938,12 @@ function aggiornaLato() {
   const nuovi = nuova ? [] : novitaDi(r.id, ST.eventi, ST.vistoPrima || ""), idNuovi = new Set(nuovi.map((e) => e.id));
   if (nuovi.length) programmaLetta(r.id);
   const eventi = ST.eventi.filter(inCronologia).slice().reverse().map((e) => {
-    const marketing = e.chi === "marketing" || e.chi === "Marketing";
+    const mk = delMarketing(e);
     // creata dal marketing per un commerciale (utente 2026-11-30): nel testo il nome del responsabile
     const cosa = cosaEvento(e, d.materiali);
     // "tradotto": il testo arriva nella lingua di chi legge (motore, testoPer_); l'originale lo vede chi l'ha scritto
-    return `<div class="eh-evento ${e.tipo}${marketing ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}" data-ev="${esc(e.id)}"><span class="avatar piccolo">${esc(marketing ? "M" : iniziali(e.chi))}</span>
-      <div><div class="chi"><b>${esc(marketing ? t("marketing") : e.chi)}</b>${esc(data(e.quando, true))}${e.tradotto ? `<span class="eh-tradotto">· ${esc(t("tradotto"))}</span>` : ""}</div><div class="cosa">${esc(cosa)}</div></div></div>`;
+    return `<div class="eh-evento ${e.tipo}${mk ? " marketing" : ""}${idNuovi.has(e.id) ? " nuovo" : ""}" data-ev="${esc(e.id)}"><span class="avatar piccolo">${esc(mk && !collega(e) ? "M" : iniziali(nomeDi(e)))}</span>
+      <div><div class="chi"><b>${esc(nomeDi(e))}</b>${esc(data(e.quando, true))}${e.tradotto ? `<span class="eh-tradotto">· ${esc(t("tradotto"))}</span>` : ""}</div><div class="cosa">${esc(cosa)}</div></div></div>`;
   }).join("");
   const bozzaCommento = $("#commento") ? $("#commento").value : "";
   morph($("#pannello-cronologia"), `${testa({ icona: "commento", titolo: t("sez_cronologia"), destra: pillolaNovita(nuovi) })}
@@ -1800,7 +1967,20 @@ function azioniDirHTML(r) {
   const arch = r.approvazione || r.bloccata || r.motivo_archivio === "conclusa" ? ""
     : r.fase === "archiviata" ? `<button class="pul medio${cl}" data-dir-archivia="0">${ic("ripristina")}<span>${esc(t("dir_riattiva"))}</span></button>`
     : `<button class="pul medio${cl}" data-dir-archivia="1">${ic("archivia")}<span>${esc(t("dir_archivia"))}</span></button>`;
-  return `<div class="eh-isc"><span class="et">${esc(t("dir_azioni"))}</span><span class="eh-isc-dx">${arch}<button class="pul medio${cl}" data-dir-elimina="${esc(r.id)}">${ic("cestino")}<span>${esc(t("elimina_si"))}</span></button></span></div>`;
+  // (2026-12-10) il marketing non elimina le fiere
+  const via = marketing() ? "" : `<button class="pul medio${cl}" data-dir-elimina="${esc(r.id)}">${ic("cestino")}<span>${esc(t("elimina_si"))}</span></button>`;
+  return arch || via ? `<div class="eh-isc"><span class="et">${esc(t("dir_azioni"))}</span><span class="eh-isc-dx">${arch}${via}</span></div>` : "";
+}
+// (2026-12-10) una fiera NUOVA del marketing: il commerciale responsabile, per nome (REGOLE 27), o "Nessuno per ora"
+function respNuovaHTML(r) {
+  const c = ((ST.io && ST.io.commerciali) || []).find((x) => x.email === r.resp), nessuno = r.resp === "nessuno";
+  return `<div class="eh-campo eh-resp-nuova${r.respManca ? " manca" : ""}"><span class="et">${esc(t("mkt_resp"))}<b data-tip="${esc(t("obbligatorio"))}">*</b></span>
+    <button class="campo" data-campo="resp-nuova" data-resp-nuova="1"><span class="${c || nessuno ? "" : "c-tenue"}">${esc(c ? c.nome : t(nessuno ? "mkt_resp_nessuno" : "mkt_resp_scegli"))}</span>${ic("giu")}</button></div>`;
+}
+// i commerciali per le tendine del responsabile: per nome, gli omonimi con l'email accanto; `salta` = quello che c'è già
+function commercialiScelta(salta, scelto) {
+  const cs = (ST.io && ST.io.commerciali) || [], doppi = new Set(cs.filter((c) => cs.filter((x) => x.nome === c.nome).length > 1).map((c) => c.nome));
+  return cs.filter((c) => doppi.has(c.nome) || c.nome !== salta).map((c) => [c.email, c.nome + (doppi.has(c.nome) ? " · " + c.email : ""), c.email === scelto]);
 }
 function decisioneDir(r) {
   if (r.approvazione !== "proposta" && r.approvazione !== "bocciata") return "";
@@ -1829,7 +2009,7 @@ async function approvazioneDir(esito, iscrizione) {
     : esito === "bocciata" ? { approvazione: "bocciata", fase: "archiviata", motivo_archivio: "non_approvata", bloccata: true, archiviata: true, materiali_aperti: false }
     : { approvazione: "proposta", fase: "proposta", motivo_archivio: "", bloccata: false, archiviata: false, materiali_aperti: false });
   const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo: "approvazione", esito, testo: motivo, materiale: esito === "approvata" ? iscrizione : "",
-    chi: ST.io.commerciale.nome, quando: new Date().toISOString() };
+    chi: chiSono(), quando: new Date().toISOString() };
   ST.inAttesa.push(locale); ST.eventi = ST.eventi.concat([locale]);
   aggiornaLato();
   try {
@@ -1902,9 +2082,7 @@ async function eliminaDir(id) {
 function sceltaResponsabile(pul) {
   const rq = ST.richiesta;
   if (!rq || !rq.id || ST._dirInCorso) return;
-  const cs = (ST.io && ST.io.commerciali) || [], attuale = rq.senza ? "" : (rq.persone || [])[0] || "";
-  const doppi = new Set(cs.filter((c) => cs.filter((x) => x.nome === c.nome).length > 1).map((c) => c.nome));
-  const scelte = cs.filter((c) => doppi.has(c.nome) || c.nome !== attuale).map((c) => [c.email, c.nome + (doppi.has(c.nome) ? " · " + c.email : ""), false]);
+  const scelte = commercialiScelta(rq.senza ? "" : (rq.persone || [])[0] || "", "");
   if (!rq.senza) scelte.push(["nessuno", t("dir_resp_nessuno"), false]);
   apriTendina(pul, { scelte }, (v) => cambiaResponsabileDir(v));
 }
@@ -1922,7 +2100,7 @@ async function cambiaResponsabileDir(v) {
   if (nessuno) { rq.persone = altri; rq.senza = true; }
   else { rq.persone = [c.nome].concat(altri.filter((n) => n !== c.nome), prima && prima !== c.nome ? [prima] : []); rq.senza = false; }
   const locale = { id: "locale-" + Date.now(), richiesta: rq.id, tipo: "responsabile", testo: nessuno ? "" : c.nome, esito: prima,
-    chi: ST.io.commerciale.nome, quando: new Date().toISOString() };
+    chi: chiSono(), quando: new Date().toISOString() };
   ST.inAttesa.push(locale); ST.eventi = ST.eventi.concat([locale]);
   aggiornaLato();
   try {
@@ -1965,7 +2143,7 @@ async function apriRichiesta(id) {
       const j = pronto ? JSON.parse(JSON.stringify(pronto)) : await chiama("leggi", { id });
       if (ST.apertura !== mia) return;
       ST.richiesta = j.richiesta; ST.eventi = conAttesa(id, j.eventi);
-      ST.vistoPrima = (visti() || {})[id] || "";       // le novità restano segnate 3 s (programmaLetta), poi lette
+      ST.vistoPrima = daQuando(visti(), id);       // le novità restano segnate 3 s (programmaLetta), poi lette
       segnaVisto(id, ST.eventi);
     } else { ST.richiesta = { id: null, stato: "inviata", dati: vuota() }; ST.eventi = []; }
     // (debug 2026-12-02) i caricamenti delle ALTRE fiere restano (un file non caricato si vedeva più, né si riprovava)
@@ -2085,7 +2263,7 @@ async function aggiornaElenco() {
 let _firma = null, _controllo = false, _rileggi = false;   // _rileggi: al prossimo controllo tutto, anche a fogli uguali
 // i dati di `io` appena arrivati: elenco, dettagli e firma ("com'erano i fogli") per il controllo successivo
 function applicaIo(j) {
-  ST.io = j; ST.dettagli = j.dettagli || {};
+  ST.io = j; testiDelRuolo(marketing() ? "mk_" : ""); ST.dettagli = j.dettagli || {};
   if (j.firma) _firma = j.firma;
   if (j.dettagli) salvaIo(j);                    // per aprire SUBITO la prossima volta (ioSalvato)
   inizializzaVisti(); disegnaElenco(); disegnaBarra(); disegnaCampanella();
@@ -2106,7 +2284,12 @@ async function controllaNovita() {
     if (!ST.io) { avviaConIo(j); return; }        // il primo caricamento era fallito: si riparte da qui (prima, elenco vuoto per sempre)
     applicaIo(j);
     const id = ST.pagina === "richiesta" && ST.richiesta && ST.richiesta.id;
-    const d = id && ST.dettagli[id];
+    let d = id && ST.dettagli[id];
+    // (2026-12-10) un'archiviata aperta dal marketing: il suo dettaglio non arriva con l'elenco, si legge
+    if (id && !d && marketing()) {
+      d = await chiama("leggi", { id }).catch(() => null);
+      if (!ST.richiesta || ST.richiesta.id !== id || _scritture !== gen || _inVolo > 0) { _rileggi = true; return; }
+    }
     if (d) {
       ST.eventi = conAttesa(id, d.eventi); ST.richiesta.stato = d.richiesta.stato; ST.richiesta.aggiornata = d.richiesta.aggiornata;
       const primaPers = JSON.stringify([ST.richiesta.persone, !!ST.richiesta.senza]);
@@ -2169,11 +2352,14 @@ function domanda(titolo, testo, si) {
 async function salva() {
   const d = leggiModulo(), nuova = !ST.richiesta.id;
   // i campi obbligatori vuoti si segnano in rosso e si dice quali sono; il primo prende il cursore
-  const m = mancanti(d);
+  const m = mancanti(d), mkNuova = nuova && marketing();
+  if (mkNuova) ST.richiesta.respManca = !ST.richiesta.resp;
   $$("#p-richiesta [data-fc]").forEach((l) => l.classList.toggle("manca", m.includes(l.dataset.fc)));
-  if (m.length) {
-    await dialogo({ tipo: "avviso", titolo: t("err_titolo"), testo: t("err_obbligatori", { campi: nomiCampi(m) }), si: t("ok") });
-    const primo = $(`[data-f="${m[0]}"]`); if (primo) primo.focus();
+  if (m.length || (mkNuova && !ST.richiesta.resp)) {
+    aggiornaLato();
+    const campi = [mkNuova && !ST.richiesta.resp ? t("mkt_resp") : "", m.length ? nomiCampi(m) : ""].filter(Boolean).join(", ");
+    await dialogo({ tipo: "avviso", titolo: t("err_titolo"), testo: t("err_obbligatori", { campi }), si: t("ok") });
+    const primo = m.length ? $(`[data-f="${m[0]}"]`) : $("[data-resp-nuova]"); if (primo) primo.focus();
     return;
   }
   if (d.fiera.fine < d.fiera.inizio) {
@@ -2192,9 +2378,16 @@ async function salva() {
   ST.invio = true; aggiornaLato();
   try {
     const crm = nuova && ST.crm ? ST.crm.collegata || "" : undefined;       // la fiera del CRM trovata prima di inviare
-    const r = await chiama("salva", { id: rq.id, dati: d, base: nuova ? null : (ST.base || rq.dati || null), op: nuova ? ST.opNuova.op : nuovoOp(), crm });
+    // (2026-12-10) il marketing crea la fiera PER un commerciale (o senza responsabile): già attiva, non una proposta
+    const r = mkNuova ? await chiama("nuova_fiera", Object.assign({ dati: d, op: ST.opNuova.op, crm }, rq.resp === "nessuno" ? { senza: true } : { email: rq.resp }))
+      : await chiama("salva", { id: rq.id, dati: d, base: nuova ? null : (ST.base || rq.dati || null), op: nuova ? ST.opNuova.op : nuovoOp(), crm });
     if (nuova && crm) rq.crm = crm;
-    if (nuova) { ST.opNuova = null; rq.approvazione = "proposta"; ST.cassetto = "proposte"; }   // nasce proposta (2026-11-30)
+    if (mkNuova) {
+      const ora = new Date().toISOString();
+      Object.assign(rq, { approvazione: "", fase: "attiva", iscrizione: "iscritta", materiali_aperti: true, senza: rq.resp === "nessuno",
+        persone: r.responsabile ? [r.responsabile] : [], creata: ora, aggiornata: ora });
+      ST.opNuova = null; ST.cassettoT = "attive"; ST.filtro = null;
+    } else if (nuova) { ST.opNuova = null; rq.approvazione = "proposta"; ST.cassetto = "proposte"; }   // nasce proposta (2026-11-30)
     rq.id = r.id;
     const qui = ST.richiesta === rq && ST.pagina === "richiesta";
     if (r.dati) rq.dati = r.dati;
@@ -2221,7 +2414,7 @@ async function salva() {
     // la rilettura: se non risponde non è un errore (il salvataggio è fatto; la rifà il controllo delle novità)
     chiama("leggi", { id: r.id }).then((j) => {
       if (ST.richiesta !== rq) return;
-      Object.assign(rq, { stato: j.richiesta.stato, aggiornata: j.richiesta.aggiornata, creata: j.richiesta.creata, persone: j.richiesta.persone, mia: j.richiesta.mia,
+      Object.assign(rq, { stato: j.richiesta.stato, aggiornata: j.richiesta.aggiornata, creata: j.richiesta.creata, persone: j.richiesta.persone, senza: j.richiesta.senza, mia: j.richiesta.mia,
         approvazione: j.richiesta.approvazione, archiviata: j.richiesta.archiviata, server: j.richiesta.server, crm: j.richiesta.crm });
       ["fase", "iscrizione", "motivo_archivio", "bloccata", "materiali_aperti", "lavoro", "fasi"].forEach((k) => { rq[k] = j.richiesta[k]; });
       ST.eventi = conAttesa(r.id, j.eventi); aggiornaFile();
@@ -2272,7 +2465,7 @@ async function commenta() {
   if (!testo || !ST.richiesta || !ST.richiesta.id) return;
   const id = ST.richiesta.id;
   const locale = { id: "locale-" + Date.now(), richiesta: id, quando: new Date().toISOString(),
-    chi: (ST.io && ST.io.commerciale.nome) || "", tipo: "commento", testo };
+    chi: chiSono(), tipo: "commento", testo };
   ST.inAttesa.push(locale);
   el.value = "";
   ST.eventi = ST.eventi.concat([locale]);
@@ -2320,7 +2513,7 @@ function conAttesa(id, eventi) {
 }
 
 /* ---------------------------------------------------------------------------------------- eventi della pagina */
-let _allegaA = null;
+let _allegaA = null, _consegnaA = null;      // per quale materiale si scelgono i file: allegato (commerciale) o consegna (marketing)
 function lega() {
   document.addEventListener("click", (e) => {
     const el = e.target;
@@ -2339,7 +2532,7 @@ function lega() {
     const nt = el.closest("[data-notifica]"); if (nt) { apriDallaCampanella(nt.dataset.notifica, nt.dataset.ev); return; }
     if (_campanella && !el.closest("#campanella")) chiudiCampanella();
     const chk = el.closest("#p-richiesta [data-check]"); if (chk) { nascondiSuggerimento(); vaiAllaVoce(chk.dataset.check); return; }
-    if (el.closest("#b-nuova") || el.closest("[data-nuova]")) { if (!direzione()) apriRichiesta(null); return; }
+    if (el.closest("#b-nuova") || el.closest("[data-nuova]")) { if (!direzione() || marketing()) apriRichiesta(null); return; }
     if (el.closest("#b-installa")) { nascondiSuggerimento(); installaApp(); return; }
     const el_ = el.closest("[data-elimina]"); if (el_) { eliminaFiera(el_.dataset.elimina); return; }
     const la = el.closest("[data-lascia]"); if (la) { lasciaFiera(la.dataset.lascia); return; }
@@ -2362,13 +2555,28 @@ function lega() {
     }
     if (el.closest("#p-elenco [data-fps-via]")) { nascondiSuggerimento(); ST.filtriPS = { paese: [], settore: [] }; salvaFPS(); disegnaElenco(); return; }
     const cst = el.closest('[data-int="cassettot"] button');
-    if (cst) { const i = scegliCassetto(cst); if (i !== null) { ST.cassettoT = CASSETTI[i]; setTimeout(disegnaElenco, 180); } return; }
+    if (cst) { const i = scegliCassetto(cst); if (i !== null) { ST.cassettoT = CASSETTI[i]; ST.filtro = null; setTimeout(disegnaElenco, 180); } return; }
     const dap = el.closest("#p-richiesta [data-dir-approva]");
     if (dap) { nascondiSuggerimento(); apriTendina(dap, { scelte: [["iscritta", t("dir_appr_iscritta"), false], ["attesa", t("dir_appr_attesa"), false]] }, (v) => approvazioneDir("approvata", v)); return; }
     if (el.closest("#p-richiesta [data-dir-boccia]")) { nascondiSuggerimento(); approvazioneDir("bocciata"); return; }
     if (el.closest("#p-richiesta [data-dir-rimetti]")) { nascondiSuggerimento(); approvazioneDir("proposta"); return; }
     const dar = el.closest("#p-richiesta [data-dir-archivia]"); if (dar) { nascondiSuggerimento(); archiviaDir(dar.dataset.dirArchivia === "1"); return; }
     const del = el.closest("#p-richiesta [data-dir-elimina]"); if (del) { nascondiSuggerimento(); eliminaDir(del.dataset.dirElimina); return; }
+    // (2026-12-10) MARKETING: responsabile della fiera nuova, domanda, consegna, allegati
+    const rn = el.closest("#p-richiesta [data-resp-nuova]");
+    if (rn) {
+      const rq = ST.richiesta;
+      if (ST.invio) return;
+      apriTendina(rn, { scelte: commercialiScelta("", rq.resp).concat([["nessuno", t("mkt_resp_nessuno"), rq.resp === "nessuno"]]) },
+        (v) => { rq.resp = v; rq.respManca = false; if (ST.richiesta === rq) aggiornaLato(); });
+      return;
+    }
+    const chd = el.closest("#p-richiesta [data-chiedi]"); if (chd) { apriDomanda(chd.dataset.chiedi); return; }
+    const csn = el.closest("#p-richiesta [data-consegna]"); if (csn) { _allegaA = null; _consegnaA = csn.dataset.consegna; $("#scelta-file").click(); return; }
+    const csr = el.closest("#p-richiesta [data-consegna-riprova]"); if (csr) { const c = consegnaDi(csr.dataset.consegnaRiprova); if (c) mandaConsegna(c); return; }
+    const csv = el.closest("#p-richiesta [data-consegna-via]");
+    if (csv) { const c = consegnaDi(csv.dataset.consegnaVia); if (c && !c.lavora) { ST.consegne = ST.consegne.filter((x) => x !== c); aggiornaFile(); } return; }
+    const sca = el.closest("#p-richiesta [data-scarica]"); if (sca) { scaricaAllegato(sca.dataset.scarica); return; }
     const rsd = el.closest("#p-richiesta [data-resp-dir]"); if (rsd) { nascondiSuggerimento(); sceltaResponsabile(rsd); return; }
     // il CRM (2026-11-30): Expo Hub | CRM, scegli dal CRM, "Non è nel CRM", riprova
     const dv = el.closest('[data-int="dettvista"] button');
@@ -2417,8 +2625,8 @@ function lega() {
     if (el.closest("#b-entra")) { entraConLink(); return; }
     if (el.closest("#b-salva")) { salva(); return; }
     if (el.closest("#b-commento")) { commenta(); return; }
-    if (el.closest("#b-scegli")) { _allegaA = null; $("#scelta-file").click(); return; }
-    const allega = el.closest("[data-allega]"); if (allega) { _allegaA = allega.dataset.allega; $("#scelta-file").click(); return; }
+    if (el.closest("#b-scegli")) { _allegaA = null; _consegnaA = null; $("#scelta-file").click(); return; }
+    const allega = el.closest("[data-allega]"); if (allega) { _allegaA = allega.dataset.allega; _consegnaA = null; $("#scelta-file").click(); return; }
     const ap = el.closest("[data-approva]"); if (ap) { rispondiVersione(ap.dataset.approva, +ap.dataset.ver, "approvata"); return; }
     const mo = el.closest("[data-modifiche]"); if (mo) { rispondiVersione(mo.dataset.modifiche, +mo.dataset.ver, "modifiche"); return; }
     if (el.closest("#b-materiale")) {
@@ -2526,6 +2734,7 @@ function lega() {
     if (e.target.closest("#p-richiesta") && e.target.id !== "commento") { toccato(e.target); aggiornaLatoPresto(); } });
   $("#scelta-file").addEventListener("change", (e) => {
     const files = Array.from(e.target.files || []); e.target.value = "";
+    if (_consegnaA) { const m = _consegnaA; _consegnaA = null; consegnaVersione(m, files); return; }
     if (files.length) aggiungiFile(files, _allegaA ? "materiale" : "allestitore", _allegaA || "");
   });
   // (2026-11-30) trascinare i documenti su una CARTELLA della fiera: si accende, e lasciati vanno in quella cartella
@@ -2662,7 +2871,7 @@ function salvaIo(j) {
 }
 // il primo `io` arrivato (all'avvio o, se allora non c'era rete, più tardi dal controllo delle novità)
 function avviaConIo(j) {
-  ST.io = j; ST.dettagli = j.dettagli || {}; _firma = j.firma || null; inizializzaVisti(); salvaIo(j);
+  ST.io = j; testiDelRuolo(marketing() ? "mk_" : ""); ST.dettagli = j.dettagli || {}; _firma = j.firma || null; inizializzaVisti(); salvaIo(j);
   let salvata = null;
   try { salvata = localStorage.getItem(LINGUA_LS); } catch (e) { /* solo comodità */ }
   if (!salvata && j.commerciale && LINGUE[j.commerciale.lingua]) { LINGUA = j.commerciale.lingua; document.documentElement.lang = LINGUA; }

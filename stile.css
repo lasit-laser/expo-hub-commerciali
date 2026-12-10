@@ -653,6 +653,17 @@ html.scuro .eh-crm-riga.l-ok > i { color: #7FDCC0; }
 .eh-fps.filtrato { border-color: var(--c-accento); background: var(--c-fondo_acc); color: var(--c-blu_lasit); }
 .eh-fps-via { flex: none; width: 32px; padding: 0; }
 
+/* (2026-12-10) MARKETING: domanda e consegna sotto il materiale, responsabile della fiera nuova, finestra della consegna */
+.eh-lavoro { justify-content: flex-end; }
+.eh-resp-nuova { margin-bottom: 14px; }
+.eh-resp-nuova button.campo { width: 100%; justify-content: space-between; text-align: left; cursor: pointer; font: inherit; color: var(--c-testo); }
+.eh-resp-nuova button.campo > i { font-size: 10px; color: var(--c-tenue); }
+button.eh-apri { border: 0; background: none; font: inherit; cursor: pointer; }
+#dialogo.eh-consegna-d { width: 620px; }
+.eh-consegna-d .eh-pr-corpo { min-height: 0; }
+.eh-consegna-d .eh-file { margin-top: 10px; max-height: 220px; overflow: auto; }
+.eh-consegna-d .eh-file > .eh-file-riga { grid-template-columns: 16px minmax(0, 1fr) auto 28px; }
+
 /* (utente 2026-12-03) il selettore Proposte | In attesa | Attive | Archiviate: quattro voci sul "tre" del kit */
 .interruttore.tre.quattro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .interruttore.tre.quattro .pillola-scelta { width: calc((100% - 6px) / 4); }
