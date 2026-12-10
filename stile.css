@@ -668,3 +668,9 @@ button.eh-apri { border: 0; background: none; font: inherit; cursor: pointer; }
 .interruttore.tre.quattro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .interruttore.tre.quattro .pillola-scelta { width: calc((100% - 6px) / 4); }
 .interruttore.tre.quattro.pos3 .pillola-scelta { transform: translateX(300%); }
+
+/* (2026-12-10) dentro LASIT Marketing (lasit.js): lo sfondo è quello della dashboard, la barra è bassa come la sua */
+html.lm, html.lm body { background: transparent; }
+html.lm .eh-barra { left: 14px; top: 8px; height: 50px; border-radius: 20px; }
+html.lm .eh-sezioni .interruttore { zoom: 1.1; }
+html.lm .eh-pagina { left: 0; top: 60px; right: 0; }

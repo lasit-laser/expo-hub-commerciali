@@ -1,8 +1,8 @@
 // Expo Hub · service worker minimo: serve a "Installa app" di Chrome/Edge. Tiene in memoria SOLO i file della pagina
 // (mai le risposte del motore né i file caricati), così l'app si apre subito; i dati arrivano sempre dal motore.
-const VERSIONE = "expohub-84";
+const VERSIONE = "expohub-85";
 const FILE = ["./", "index.html", "config.js", "kit/colori_ares_glass.css", "kit/ares_glass.css", "kit/ares_glass.js",
-  "stile.css", "tema_scuro.css", "icone.js", "lingue.js", "app.js", "icona.svg", "icona_192.png", "icona_512.png", "manifest.webmanifest"];
+  "stile.css", "tema_scuro.css", "icone.js", "lingue.js", "lasit.js", "app.js", "icona.svg", "icona_192.png", "icona_512.png", "manifest.webmanifest"];
 // (debug 2026-12-02) all'installazione i file presi dal server, non dalla cache del browser (fino a 10 minuti vecchia)
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSIONE).then((c) => c.addAll(FILE.map((f) => new Request(f, { cache: "reload" }))))); self.skipWaiting(); });
 self.addEventListener("activate", (e) => {

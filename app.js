@@ -36,11 +36,13 @@ async function chiama(azione, dati = {}) {
   finally { if (scrive) { _inVolo--; _scritture++; } }
 }
 async function chiamaDavvero(azione, dati) {
-  const lettura = LETTURE.includes(azione);
-  const corpo = JSON.stringify(Object.assign({ azione, chiave: ST.chiave }, lettura || dati.op ? {} : { op: nuovoOp() }, dati));
+  const lettura = LETTURE.includes(azione), op = lettura || dati.op ? {} : { op: nuovoOp() };
+  const corpo = () => JSON.stringify(Object.assign({ azione, chiave: ST.chiave }, op, dati));
   const prove = TENTATIVI[azione] || 4, attesa = ATTESE[azione] || (lettura ? 15000 : 30000);
   const soglia = SOGLIA[azione] || (lettura ? 4000 : 8000);
-  const j = await gara(corpo, attesa, soglia, prove);
+  if (LM.dentro) ST.chiave = await LM.chiave();          // (2026-12-10) il lasciapassare di LASIT Marketing, rinnovato se sta per scadere
+  let j = await gara(corpo(), attesa, soglia, prove);
+  if (LM.dentro && j && j.codice === "accesso") { ST.chiave = await LM.chiave(true); j = await gara(corpo(), attesa, soglia, prove); }
   if (!j || typeof j !== "object") { const err = new Error(t("err_rete")); err.codice = "rete"; throw err; }
   if (!j.ok) {
     const tradotti = { accesso: "err_accesso", date_ordine: "err_date_ordine", lettura_limite: "lettura_limite" };
@@ -166,17 +168,18 @@ function disegnaBarra() {
   // (utente 2026-12-03) la direzione ha due sole sezioni: Fiere (tutte, a griglia) | Calendario
   const sezioni = !c ? "" : direzione() ? interruttoreHTML("vista", [t("dir_fiere"), t("titolo_calendario")], visteDi().indexOf(ST.vista))
     : interruttoreHTML("vista", [t("titolo_elenco"), t("titolo_tutte"), t("titolo_calendario")], VISTE.indexOf(ST.vista), { tre: true });
+  const destra = LM.dentro ? "" : `
+      ${c ? `<div class="utente"><span class="iniziali">${esc(iniziali(c.nome))}</span><span class="nome">${esc(c.nome)}</span></div>` : ""}
+      <button class="pul medio eh-lingua" data-campo="lingua" id="b-lingua">${ic("lingua")}<span>${esc(LINGUE[LINGUA]._nome)}</span></button>
+      ${temaHTML()}`;          // (2026-12-10) dentro LASIT Marketing nome, lingua e marchio sono già nella sua barra
   setHTML($("#barra"), `
     <!-- (utente 2026-12-02) niente percorso accanto al logo (prima "LASIT › Le mie fiere › <fiera>"), come nel pannello -->
-    <div class="eh-barra-sinistra"><div class="eh-marchio"><img class="segno" src="icona.svg" alt=""><b>EXPO HUB</b></div></div>
+    <div class="eh-barra-sinistra">${LM.dentro ? "" : `<div class="eh-marchio"><img class="segno" src="icona.svg" alt=""><b>EXPO HUB</b></div>`}</div>
     <div class="eh-sezioni">${sezioni}</div>
     <div class="barra-destra">
       <span class="letto" id="avviso-barra"></span>
       ${_installa ? `<button class="pul medio" id="b-installa" data-tip="${esc(t("installa_tip"))}">${ic("installa")}<span>${esc(t("installa"))}</span></button>` : ""}
-      ${c ? campanellaHTML() : ""}
-      ${c ? `<div class="utente"><span class="iniziali">${esc(iniziali(c.nome))}</span><span class="nome">${esc(c.nome)}</span></div>` : ""}
-      <button class="pul medio eh-lingua" data-campo="lingua" id="b-lingua">${ic("lingua")}<span>${esc(LINGUE[LINGUA]._nome)}</span></button>
-      ${temaHTML()}
+      ${c ? campanellaHTML() : ""}${destra}
     </div>`);
   // (utente 2026-11-27) "Nuova richiesta" non sta più qui: è a destra sulla riga del titolo dell'elenco; qui, da destra,
   // tema chiaro/scuro, lingua e nome del commerciale
@@ -207,7 +210,7 @@ function cambiaLingua(l) {
   const commento = $("#commento") ? $("#commento").value : "";       // anche il commento che si sta scrivendo resta
   LINGUA = l;
   document.documentElement.lang = l;
-  try { localStorage.setItem(LINGUA_LS, l); } catch (e) { /* solo comodità */ }
+  if (!LM.dentro) try { localStorage.setItem(LINGUA_LS, l); } catch (e) { /* solo comodità */ }
   // i commenti tradotti arrivano nella lingua scelta: salvata la lingua, si rilegge tutto (anche la fiera aperta)
   if (ST.chiave) chiama("lingua", { lingua: l }).then(() => { _rileggi = true; controllaNovita(); }).catch(() => {});
   disegnaBarra();
@@ -2279,7 +2282,7 @@ function fieraSparita() {
 // niente il motore risponde subito "uguale", se no manda già elenco e dettagli. Con la fiera aperta si aggiornano
 // anche stato, cronologia e versioni. Il modulo che si sta scrivendo NON si tocca.
 async function controllaNovita() {
-  if (!ST.chiave || _controllo || ST.invio || ST.pagina === "accesso") return;
+  if ((!ST.chiave && !LM.dentro) || _controllo || ST.invio || ST.pagina === "accesso") return;
   _controllo = true;
   const forza = _rileggi || !ST.io; _rileggi = false;
   const gen = _scritture;
@@ -2344,7 +2347,7 @@ const pausa = (ms) => new Promise((r) => setTimeout(r, ms));
   for (;;) {
     const inizio = Date.now();
     await controllaNovita();
-    await pausa(Math.max(500, (document.hidden ? 15000 : 2000) - (Date.now() - inizio)));
+    await pausa(Math.max(500, (document.hidden || !LM.visibile ? 15000 : 2000) - (Date.now() - inizio)));
   }
 })();
 document.addEventListener("visibilitychange", () => { if (!document.hidden) controllaNovita(); });
@@ -2684,7 +2687,7 @@ function lega() {
     }
     // (2026-11-30) il clic su una cartella: se dopo 2 secondi la pagina ha ancora il fuoco, Windows non sa aprire il
     // collegamento (manca il file .reg su questo PC): lo si dice, con il file da scaricare
-    if (el.closest("a.eh-cartella[href]")) {
+    if (!LM.dentro && el.closest("a.eh-cartella[href]")) {
       let uscita = false;
       const via = () => { uscita = true; };
       window.addEventListener("blur", via, { once: true });
@@ -2793,6 +2796,11 @@ function aggiornaLatoPresto() { clearTimeout(_presto); _presto = setTimeout(aggi
 // pulsante della mail) NON è un link sbagliato: si spiega di aprire il link personale una volta. "Link non valido" solo
 // quando il motore rifiuta la chiave (link vecchio o disattivato).
 function disegnaAccesso() {
+  if (LM.dentro) {                                       // (2026-12-10) il motore non accetta questa persona: spenta dal pannello
+    setHTML($("#p-accesso"), `<div class="eh-contenuto"><section class="scheda eh-accesso">${testa({ icona: "avviso", titolo: t("lm_spento_titolo") })}
+      <div class="corpo"><div class="avviso l-warn"><b>${esc(t("lm_spento_titolo"))}</b><div class="testo">${esc(t("lm_spento"))}</div></div></div></section></div>`);
+    return;
+  }
   const senza = !ST.chiave;
   const titolo = t(senza ? "accesso_titolo" : "err_accesso_titolo"), testo = t(senza ? "accesso_testo" : "err_accesso");
   // il campo per INCOLLARE il link personale (utente 2026-11-26): chi arriva dal pulsante della mail su un dispositivo
@@ -2834,23 +2842,25 @@ function mostraAccesso() {
   $("#p-accesso").classList.remove("nascosta");
 }
 async function avvio() {
-  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
-  try {
+  const m = LM.dentro ? null : location.hash.match(/k=([A-Za-z0-9]+)/);
+  if (LM.dentro) { try { ST.chiave = await LM.chiave(); } catch (e) { ST.chiave = null; } }
+  else try {
     if (m) { localStorage.setItem(CHIAVE_LS, m[1]); history.replaceState(null, "", location.pathname + location.search); }
     ST.chiave = m ? m[1] : localStorage.getItem(CHIAVE_LS);
   } catch (e) { ST.chiave = m ? m[1] : null; }
   let salvata = null;
   try { salvata = localStorage.getItem(LINGUA_LS); } catch (e) { /* solo comodità */ }
-  LINGUA = LINGUE[salvata] ? salvata : linguaDelBrowser();
+  LINGUA = LM.dentro ? LM.lingua : LINGUE[salvata] ? salvata : linguaDelBrowser();
   document.documentElement.lang = LINGUA;
   try { ST.soloMie = localStorage.getItem(SOLO_MIE_LS) === "1"; } catch (e) { /* solo comodità */ }
-  adatta();
-  window.addEventListener("resize", adatta);
+  const scala = () => { if (LM.dentro) LM.misura(); adatta(); };
+  scala();
+  window.addEventListener("resize", scala);
   legaTendine();
   legaSuggerimenti([{ sel: "[data-giorno]", ritardo: 150, html: (el) => (_giorniCal[el.dataset.giorno] ? { html: _giorniCal[el.dataset.giorno] } : null) }]);
   lega();
   disegnaBarra();
-  if (!ST.chiave) { mostraAccesso(); return pronto(); }
+  if (!ST.chiave && !LM.dentro) { mostraAccesso(); return pronto(); }
   // VELOCITÀ (2026-11-27, utente: "la finestra si apre subito ma i contenuti ci mettono molti secondi"): si mostrano
   // SUBITO le fiere salvate su questo dispositivo l'ultima volta, poi il controllo delle novità le aggiorna (con la
   // firma: se non è cambiato niente il motore risponde "uguale" in un attimo)
@@ -2861,12 +2871,12 @@ async function avvio() {
     controllaNovita();               // la prima firma: da qui in poi si rilegge solo se cambia
   } catch (e) {
     // senza rete: l'elenco si riempie da solo appena il motore risponde (controllaNovita riprova ogni 2 s)
-    if (e.codice === "accesso") mostraAccesso(); else { disegnaElenco(); avvisaErrore(e); }
+    if (e.codice === "accesso") mostraAccesso(); else { disegnaElenco(); if (e.codice !== "lm_sessione") avvisaErrore(e); }   // la sessione scaduta la dice la dashboard
   }
   pronto();
 }
 // l'ultimo `io` completo, salvato su questo dispositivo (uno per chiave: più commerciali sullo stesso PC non si mescolano)
-const IO_LS = () => "expohub_io_" + String(ST.chiave || "").slice(-12);
+const IO_LS = () => "expohub_io_" + (LM.dentro ? "lm_" + LM.utente : String(ST.chiave || "").slice(-12));
 function ioSalvato() {
   try { const j = JSON.parse(localStorage.getItem(IO_LS()) || "null"); return j && j.ok && j.commerciale ? j : null; } catch (e) { return null; }
 }
@@ -2882,7 +2892,8 @@ function avviaConIo(j) {
   ST.io = j; testiDelRuolo(marketing() ? "mk_" : ""); ST.dettagli = j.dettagli || {}; _firma = j.firma || null; inizializzaVisti(); salvaIo(j);
   let salvata = null;
   try { salvata = localStorage.getItem(LINGUA_LS); } catch (e) { /* solo comodità */ }
-  if (!salvata && j.commerciale && LINGUE[j.commerciale.lingua]) { LINGUA = j.commerciale.lingua; document.documentElement.lang = LINGUA; }
+  if (LM.dentro) { if (j.commerciale.lingua !== LINGUA) chiama("lingua", { lingua: LINGUA }).then(() => { _rileggi = true; }).catch(() => {}); }
+  else if (!salvata && j.commerciale && LINGUE[j.commerciale.lingua]) { LINGUA = j.commerciale.lingua; document.documentElement.lang = LINGUA; }
   disegnaBarra();
   disegnaElenco();
 }
@@ -2890,6 +2901,7 @@ function pronto() {
   const pagina = $$(".eh-pagina").find((p) => !p.classList.contains("nascosta"));
   const schede = [$("#barra"), ...$$(".scheda", pagina).filter((s) => s.getBoundingClientRect().top < innerHeight)];
   apri(schede, $$(".scheda", pagina).filter((s) => !schede.includes(s)));
+  if (LM.dentro) LM.pronta();
 }
 // Installata come app (finestra propria): all'apertura la finestra prende le proporzioni dell'interfaccia (1360 x 1000,
 // come il kit) e si centra nello schermo, così i contenuti la riempiono senza grandi spazi ai lati (utente 2026-11-25).
@@ -2907,7 +2919,7 @@ function misuraFinestra() {
     moveTo((screen.availLeft || 0) + Math.round((sw - w) / 2), (screen.availTop || 0) + Math.round((sh - h) / 2));
   } catch (e) { /* il browser non lo permette: resta com'è */ }
 }
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if (!LM.dentro && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 // "Installa l'app" nella barra (utente 2026-11-27): il browser lo permette SOLO quando l'app non è installata (evento
 // beforeinstallprompt); un clic apre la finestra d'installazione di Chrome, che mette l'icona sul desktop e nel menu
 // Start. Se l'app c'è già il pulsante non compare: nessuna pagina può ricreare da sola un'icona cancellata.
