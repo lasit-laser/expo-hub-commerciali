@@ -310,7 +310,7 @@ const direzione = () => ruoloDi() === "direzione" || marketing();
 // (utente 2026-12-10) MARKETING: i colleghi di Antonio (Claudia, Domenico, Gio). La pagina della direzione (Fiere | Calendario,
 // decisione, responsabile, archivia), ma DENTRO tutte le fiere senza "Partecipa", e in più il lavoro sui materiali: stato,
 // domanda al commerciale, versioni da consegnare, allegati da scaricare, cestino su ogni documento, fiere nuove col
-// responsabile. Non eliminano le fiere. Dove i testi dei commerciali non vanno bene c'è lo stesso testo con "mk_" davanti (t).
+// responsabile. Eliminano le fiere come la direzione. Dove i testi dei commerciali non vanno bene c'è lo stesso testo con "mk_" davanti (t).
 const marketing = () => ruoloDi() === "marketing";
 // il `chi` dei propri eventi mostrati subito: come lo restituisce il motore (conAttesa li confronta)
 const chiSono = () => (marketing() ? "marketing" : (ST.io && ST.io.commerciale && ST.io.commerciale.nome) || "");
@@ -1967,9 +1967,7 @@ function azioniDirHTML(r) {
   const arch = r.approvazione || r.bloccata || r.motivo_archivio === "conclusa" ? ""
     : r.fase === "archiviata" ? `<button class="pul medio${cl}" data-dir-archivia="0">${ic("ripristina")}<span>${esc(t("dir_riattiva"))}</span></button>`
     : `<button class="pul medio${cl}" data-dir-archivia="1">${ic("archivia")}<span>${esc(t("dir_archivia"))}</span></button>`;
-  // (2026-12-10) il marketing non elimina le fiere
-  const via = marketing() ? "" : `<button class="pul medio${cl}" data-dir-elimina="${esc(r.id)}">${ic("cestino")}<span>${esc(t("elimina_si"))}</span></button>`;
-  return arch || via ? `<div class="eh-isc"><span class="et">${esc(t("dir_azioni"))}</span><span class="eh-isc-dx">${arch}${via}</span></div>` : "";
+  return `<div class="eh-isc"><span class="et">${esc(t("dir_azioni"))}</span><span class="eh-isc-dx">${arch}<button class="pul medio${cl}" data-dir-elimina="${esc(r.id)}">${ic("cestino")}<span>${esc(t("elimina_si"))}</span></button></span></div>`;
 }
 // (2026-12-10) una fiera NUOVA del marketing: il commerciale responsabile, per nome (REGOLE 27), o "Nessuno per ora"
 function respNuovaHTML(r) {
@@ -2268,6 +2266,15 @@ function applicaIo(j) {
   if (j.dettagli) salvaIo(j);                    // per aprire SUBITO la prossima volta (ioSalvato)
   inizializzaVisti(); disegnaElenco(); disegnaBarra(); disegnaCampanella();
 }
+// (utente 2026-12-10: "possono utilizzarla tutti in contemporanea") la fiera aperta qui è stata eliminata da un altro:
+// si torna all'elenco e lo si dice (prima restava sullo schermo e ci si lavorava a vuoto)
+function fieraSparita() {
+  const f = leggiModulo().fiera || {}, nome = [f.nome, f.edizione].filter(Boolean).join(" ");
+  ST.pagina = "elenco"; ST.richiesta = null;
+  disegnaBarra(); disegnaElenco();
+  cambiaPagina($("#p-richiesta"), $("#p-elenco"), () => ST.pagina === "elenco");
+  dialogo({ tipo: "avviso", titolo: t("mkt_sparita_titolo"), testo: t("mkt_sparita_testo", { nome }), si: t("ok") });
+}
 // LIVE (utente 2026-11-26): UNA chiamata sola, `io` con la firma che la pagina conosce; se nei fogli non è cambiato
 // niente il motore risponde subito "uguale", se no manda già elenco e dettagli. Con la fiera aperta si aggiornano
 // anche stato, cronologia e versioni. Il modulo che si sta scrivendo NON si tocca.
@@ -2284,6 +2291,7 @@ async function controllaNovita() {
     if (!ST.io) { avviaConIo(j); return; }        // il primo caricamento era fallito: si riparte da qui (prima, elenco vuoto per sempre)
     applicaIo(j);
     const id = ST.pagina === "richiesta" && ST.richiesta && ST.richiesta.id;
+    if (id && marketing() && !(j.tutte || []).some((x) => x.id === id)) { fieraSparita(); return; }
     let d = id && ST.dettagli[id];
     // (2026-12-10) un'archiviata aperta dal marketing: il suo dettaglio non arriva con l'elenco, si legge
     if (id && !d && marketing()) {
