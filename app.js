@@ -121,7 +121,6 @@ function peso(n) {
 }
 const iniziali = (nome) => String(nome || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
 const LIVELLO_STATO = { inviata: "acc", in_lavorazione: "warn", in_revisione: "warn", approvata: "ok", consegnata: "ok" };
-const pillolaStato = (s) => sigla({ l: LIVELLO_STATO[s] || "mu", t: t("stato_" + s) });
 // (utente 2026-12-01) i MATERIALI col nome del pannello: il primo stato è "Nuova" (la richiesta della fiera resta "Inviata")
 const nomeStatoMat = (s) => t(s === "inviata" ? "stato_nuova" : "stato_" + s);
 // APPROVAZIONE (utente 2026-11-30): una fiera chiesta dal commerciale sta in "Proposte" finché il marketing non la
@@ -173,9 +172,11 @@ function disegnaBarra() {
   const sezioni = !c ? "" : marketing() ? interruttoreHTML("vista", visteDi().map((v) => t(titoloVista(v))), visteDi().indexOf(ST.vista), { tre: true })
     : direzione() ? interruttoreHTML("vista", [t("dir_fiere"), t("titolo_calendario")], visteDi().indexOf(ST.vista))
     : interruttoreHTML("vista", [t("titolo_elenco"), t("titolo_tutte"), t("titolo_calendario")], VISTE.indexOf(ST.vista), { tre: true });
-  const destra = LM.dentro ? "" : `
+  const bLingua = `<button class="pul medio eh-lingua" data-campo="lingua" id="b-lingua">${ic("lingua")}<span>${esc(LINGUE[LINGUA]._nome)}</span></button>`;
+  // (utente 2026-12-15) il commerciale dentro LASIT Marketing sceglie qui la SUA lingua: la dashboard ha solo italiano e inglese
+  const destra = LM.dentro ? (linguaPropria() ? bLingua : "") : `
       ${c ? `<div class="utente"><span class="iniziali">${esc(iniziali(c.nome))}</span><span class="nome">${esc(c.nome)}</span></div>` : ""}
-      <button class="pul medio eh-lingua" data-campo="lingua" id="b-lingua">${ic("lingua")}<span>${esc(LINGUE[LINGUA]._nome)}</span></button>
+      ${bLingua}
       ${temaHTML()}`;          // (2026-12-10) dentro LASIT Marketing nome, lingua e marchio sono già nella sua barra
   setHTML($("#barra"), `
     <!-- (utente 2026-12-02) niente percorso accanto al logo (prima "LASIT › Le mie fiere › <fiera>"), come nel pannello -->
@@ -259,7 +260,7 @@ function disegnaElenco() {
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
-        ${righePersone(x.persone)}
+        ${righePersone(x.persone, x.senza)}
         ${x.approvazione === "bocciata" && motivoDi(x.id) ? `<div class="eh-riga c-ko">${ic("info")}<span>${esc(t("motivo", { testo: motivoDi(x.id) }))}</span></div>` : ""}
         <div class="eh-riga">${ic("materiale")}<span>${esc(t("materiali_n", { n: x.materiali }))} · ${esc(t("documenti_n", { n: x.documenti }))}</span></div>
         ${x.scadenza ? `<div class="eh-riga">${ic("scadenza")}<span>${esc(t("scadenza_il", { data: data(x.scadenza) }))}</span></div>` : ""}
@@ -287,7 +288,7 @@ function disegnaElenco() {
   const quattro = (id, n, i) => interruttoreHTML(id, CASSETTI.map((c) => t("sotto_" + c) + n(c)), i, { tre: true, largo })
     .replace('class="interruttore tre', 'class="interruttore tre quattro');
   const cassetti = ST.io && ST.vista === "mie" && tutteTutte.length ? quattro("cassetto", nIn, CASSETTI.indexOf(cassetto))
-    : ST.io && tutteLe && direzione() ? quattro("cassettot", nT, CASSETTI.indexOf(ST.cassettoT || "attive")) : "";
+    : ST.io && tutteLe ? quattro("cassettot", nT, CASSETTI.indexOf(ST.cassettoT || "attive")) : "";
   const nuovaR = comm ? `<div class="eh-vista"><button class="pul principale eh-grande" id="b-nuovo-comm">${ic("aggiungi")}<span>${esc(t("mkt_co_nuovo"))}</span></button></div>`
     : ST.io ? `<div class="eh-vista">${cassetti}${direzione() && !marketing() ? "" : `<button class="pul principale eh-grande" id="b-nuova">${ic("aggiungi")}<span>${esc(t("nuova_richiesta"))}</span></button>`}</div>` : "";
   // (2026-12-02) la direzione ha qui i filtri Paese e Settore (Le mie fiere e Tutte le fiere)
@@ -321,6 +322,8 @@ const direzione = () => ruoloDi() === "direzione" || marketing();
 // domanda al commerciale, versioni da consegnare, allegati da scaricare, cestino su ogni documento, fiere nuove col
 // responsabile. Eliminano le fiere come la direzione. Dove i testi dei commerciali non vanno bene c'è lo stesso testo con "mk_" davanti (t).
 const marketing = () => ruoloDi() === "marketing";
+// (utente 2026-12-15) dentro LASIT Marketing: il marketing usa la lingua della dashboard, il commerciale quella della sua scheda
+const linguaPropria = () => !!ST.io && !marketing();
 // il `chi` dei propri eventi mostrati subito: come lo restituisce il motore (conAttesa li confronta)
 const chiSono = () => (marketing() ? "marketing" : (ST.io && ST.io.commerciale && ST.io.commerciale.nome) || "");
 // chi l'ha fatto, da scrivere: al marketing il motore dice anche QUALE collega (`autore`); per gli altri è "Marketing"
@@ -516,7 +519,7 @@ async function apriDaTutte(id) {
   if (ST._entro) return;                          // un clic alla volta (REGOLE 30)
   const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
   const testo = [periodo(x.inizio, x.fine), luogo, [x.padiglione, x.stand].filter(Boolean).join(" "),
-    x.organizza ? t("responsabile", { nome: x.organizza }) : "", (x.partecipanti || []).length ? t("anche", { nomi: x.partecipanti.join(", ") }) : ""]
+    x.organizza ? t("responsabile", { nome: x.organizza }) : t("senza_resp"), (x.partecipanti || []).length ? t("anche", { nomi: x.partecipanti.join(", ") }) : ""]
     .filter(Boolean).join(" · ");
   ST._entro = true;
   try {
@@ -530,7 +533,7 @@ async function apriDaTutte(id) {
 // partecipa anche (utente 2026-11-30: prima i nomi erano tutti insieme e solo con 2 o più persone)
 function righePersone(persone, senza) {
   const p = (persone || []).filter(Boolean);
-  // (2026-12-02) una fiera SENZA responsabile (la vede solo la direzione): i nomi sono tutti partecipanti
+  // (2026-12-02) una fiera SENZA responsabile: i nomi sono tutti partecipanti
   if (senza) return `<div class="eh-riga c-ko">${ic("utente")}<span>${esc(t("senza_resp"))}</span></div>`
     + (p.length ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("persone", { nomi: p.join(", ") }))}</span></div>` : "");
   if (!p.length) return "";
@@ -538,7 +541,9 @@ function righePersone(persone, senza) {
     + (p.length > 1 ? `<div class="eh-riga">${ic("gruppo")}<span>${esc(t("anche", { nomi: p.slice(1).join(", ") }))}</span></div>` : "");
 }
 
-// "Tutte le fiere": di ogni fiera attiva solo la scheda riassuntiva (date, luogo, stand, chi ci lavora) e "Partecipa";
+// (utente 2026-12-15) anche i commerciali vedono TUTTE le fiere, divise in Proposte / In attesa / Attive / Archiviate; si partecipa
+// solo a quelle attive o in lista d'attesa, anche senza responsabile.
+// "Tutte le fiere": di ogni fiera solo la scheda riassuntiva (date, luogo, stand, chi ci lavora) e "Partecipa";
 // documenti, materiali e commenti si vedono dopo, quando la fiera è fra le proprie. Quelle già sue si aprono col clic.
 function carteTutte() {
   // (2026-12-02) la direzione: tutte le fiere, divise come le sue (Proposte / Attive / Archiviate); clic sulla scheda = entra
@@ -546,18 +551,18 @@ function carteTutte() {
   const mk = marketing(), intere = new Map(mk ? (ST.io.richieste || []).map((x) => [x.id, x]) : []);
   // (2026-12-10) il marketing: la scheda con tutto (materiali, scadenza, cosa manca), come quella del commerciale
   const tutte = ((ST.io && ST.io.tutte) || []).map((x) => (mk ? Object.assign({}, x, intere.get(x.id)) : x))
-    .filter((x) => !dir || (cassettoDi(x) === cass && passaPS(x) && (!mk || passaFiltro(x, ST.filtro))));
-  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(dir ? (filtriPSAttivi() || (mk && ST.filtro) ? "filtro_nessuna" : "vuoto_" + cass) : "tutte_vuoto"))}</div>`;
+    .filter((x) => cassettoDi(x) === cass && passaPS(x) && (!mk || passaFiltro(x, ST.filtro)));
+  if (!tutte.length) return `<div class="eh-nessuna">${esc(t(filtriPSAttivi() || (mk && ST.filtro) ? "filtro_nessuna" : "vuoto_" + cass))}</div>`;
   return tutte.map((x) => {
     const luogo = [x.citta, x.paese].filter(Boolean).join(", ");
     return `<article class="scheda eh-carta${x.tua || dir ? "" : " eh-ferma"}"${x.tua || dir ? ` data-apri="${esc(x.id)}"` : ""}>
       ${testa({ icona: "fiera", titolo: [x.fiera, x.edizione].filter(Boolean).join(" "),
-        destra: dir ? pallinoNovita(novitaDi(x.id, (ST.dettagli[x.id] || {}).eventi)) + pillolaFiera(x) : pillolaStato(x.stato) })}
+        destra: (dir ? pallinoNovita(novitaDi(x.id, (ST.dettagli[x.id] || {}).eventi)) : "") + pillolaFiera(x) })}
       <div class="corpo">
         <div class="eh-riga">${ic("calendario")}<span>${esc([periodo(x.inizio, x.fine), luogo].filter(Boolean).join(" · ") || "—")}</span></div>
         <div class="eh-riga">${ic("stand")}<span>${esc([x.padiglione, x.stand].filter(Boolean).join(" · ") || "—")}</span></div>
-        ${righePersone([x.organizza].concat(x.partecipanti || []), dir && x.senza)}
-        ${mk ? cartaLavoroHTML(x) : `<div class="eh-carta-piede">${
+        ${righePersone([x.organizza].concat(x.partecipanti || []), x.senza)}
+        ${mk ? cartaLavoroHTML(x) : !dir && !x.tua && x.fase !== "attiva" ? "" : `<div class="eh-carta-piede">${
           // (utente 2026-12-10) la direzione apre ogni fiera direttamente: "Dettagli", come il clic sulla scheda
           dir ? `<button class="pul principale medio" data-apri="${esc(x.id)}"><span>${esc(t("dir_dettagli"))}</span></button>`
           : x.tua ? sigla({ l: "ok", t: t("tutte_gia") })
@@ -2164,7 +2169,7 @@ function commercialiHTML() {
   const cs = gestione().concat((ST.io && ST.io.gestione && ST.io.sviluppo) || []).sort((a, b) => (b.attivo - a.attivo) || String(a.nome).localeCompare(String(b.nome)));
   if (!cs.length) return `<div class="eh-nessuna">${esc(t(ST.io && ST.io.gestione ? "mkt_co_vuoto" : "mkt_co_leggo"))}</div>`;
   const righe = cs.map((c) => {
-    const sotto = c.sviluppo ? t("mkt_co_sviluppo") : [c.ruolo === "direzione" ? t("mkt_co_direzione") : c.ruolo === "marketing" ? "Marketing" : "", c.da_lm ? t("mkt_co_da_lm") : c.email || t("mkt_co_senza_email")].filter(Boolean).join(" · ");
+    const sotto = c.sviluppo ? t("mkt_co_sviluppo") : [c.ruolo === "direzione" ? t("mkt_co_direzione") : c.ruolo === "marketing" ? "Marketing" : "", c.email || (c.da_lm ? "" : t("mkt_co_senza_email")), c.da_lm ? t("mkt_co_da_lm") : ""].filter(Boolean).join(" · ");
     const stato = t(c.attivo ? "mkt_co_attivo" : "mkt_co_spento");
     return `<div class="t-riga" data-k="${esc(c.id)}"><span class="forte">${esc(c.nome)}<span class="sotto">${esc(sotto)}</span></span>
       <span>${esc(c.paese || "")}</span><span>${esc((LINGUE[c.lingua] || {})._nome || c.lingua || "")}</span><span class="eh-c">${esc(c.richieste)}</span>
@@ -3065,7 +3070,8 @@ function avviaConIo(j) {
   ST.io = j; testiDelRuolo(marketing() ? "mk_" : ""); ST.dettagli = j.dettagli || {}; _firma = j.firma || null; inizializzaVisti(); salvaIo(j);
   let salvata = null;
   try { salvata = localStorage.getItem(LINGUA_LS); } catch (e) { /* solo comodità */ }
-  if (LM.dentro) { if (j.commerciale.lingua !== LINGUA) chiama("lingua", { lingua: LINGUA }).then(() => { _rileggi = true; }).catch(() => {}); }
+  if (LM.dentro && linguaPropria() && LINGUE[j.commerciale.lingua]) { LINGUA = j.commerciale.lingua; document.documentElement.lang = LINGUA; }
+  else if (LM.dentro) { if (j.commerciale.lingua !== LINGUA) chiama("lingua", { lingua: LINGUA }).then(() => { _rileggi = true; }).catch(() => {}); }
   else if (!salvata && j.commerciale && LINGUE[j.commerciale.lingua]) { LINGUA = j.commerciale.lingua; document.documentElement.lang = LINGUA; }
   disegnaBarra();
   disegnaElenco();

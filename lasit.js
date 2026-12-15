@@ -20,7 +20,7 @@ const LM = (() => {
     if (e.source !== window.parent || e.origin !== origine || !m || m.lasit !== 1) return;
     if (m.tipo === "chiave") { lingua(m.lingua); if (arriva) arriva(m); }
     else if (m.tipo === "vista") { const prima = L.visibile; L.visibile = !!m.visibile; if (!prima && L.visibile) controllaNovita(); }
-    else if (m.tipo === "lingua") { lingua(m.lingua); cambiaLingua(L.lingua); }
+    else if (m.tipo === "lingua") { lingua(m.lingua); if (!linguaPropria()) cambiaLingua(L.lingua); }
   });
   const errore = (codice) => { const e = new Error(t(codice === "rete" ? "err_rete" : "err_" + codice)); e.codice = codice; return e; };
   // il lasciapassare buono: quello che c'è, o uno nuovo negli ultimi 5 minuti (o con `nuovo`, se il motore l'ha rifiutato).
