@@ -2160,6 +2160,7 @@ const gestione = () => (ST.io && ST.io.gestione) || [];
 const linkDi = (chiave) => location.origin + location.pathname + "#k=" + chiave;
 function commercialiHTML() {
   // (utente 2026-12-10) anche l'accesso "Sviluppo": il pannello personale di Antonio, che non si spegne e non si elimina da qui
+  // (utente 2026-12-15) chi entra da LASIT Marketing si spegne con la levetta, non si elimina
   const cs = gestione().concat((ST.io && ST.io.gestione && ST.io.sviluppo) || []).sort((a, b) => (b.attivo - a.attivo) || String(a.nome).localeCompare(String(b.nome)));
   if (!cs.length) return `<div class="eh-nessuna">${esc(t(ST.io && ST.io.gestione ? "mkt_co_vuoto" : "mkt_co_leggo"))}</div>`;
   const righe = cs.map((c) => {
@@ -2169,7 +2170,7 @@ function commercialiHTML() {
       <span>${esc(c.paese || "")}</span><span>${esc((LINGUE[c.lingua] || {})._nome || c.lingua || "")}</span><span class="eh-c">${esc(c.richieste)}</span>
       <span class="eh-c eh-c-levetta">${c.io ? sigla({ l: "ok", t: t("mkt_co_tu") }) : c.sviluppo ? sigla({ l: "mu", t: t("mkt_co_sempre") }) : `<button class="interruttore-rd${c.attivo ? " acceso" : ""}" data-comm-attiva="${esc(c.id)}" aria-pressed="${c.attivo}"><span>${esc(stato)}</span><span class="levetta"></span></button>`}</span>
       <span class="az">${c.da_lm || c.sviluppo ? "" : `<button class="pul medio" data-comm-link="${esc(c.id)}" data-tip="${esc(t("mkt_co_link_tip"))}">${ic("link")}<span>${esc(t("mkt_co_link"))}</span></button>`}${
-        c.io || c.sviluppo ? "" : `<button class="pul medio eh-comm-via" data-comm-elimina="${esc(c.id)}" aria-label="${esc(t("mkt_co_elimina"))}" data-tip="${esc(t("mkt_co_elimina_tip"))}">${ic("cestino")}</button>`}</span></div>`;
+        c.io || c.sviluppo || c.da_lm ? "" : `<button class="pul medio eh-comm-via" data-comm-elimina="${esc(c.id)}" aria-label="${esc(t("mkt_co_elimina"))}" data-tip="${esc(t("mkt_co_elimina_tip"))}">${ic("cestino")}</button>`}</span></div>`;
   }).join("");
   return `<section class="scheda eh-comm"><div class="corpo"><div class="tabella eh-tab"><div class="t-testa"><span>${esc(t("mkt_co_nome"))}</span><span>${esc(t("c_paese"))}</span><span>${esc(t("mkt_co_lingua"))}</span>
     <span class="eh-c">${esc(t("mkt_co_fiere"))}</span><span class="eh-c">${esc(t("mkt_co_accesso"))}</span><span></span></div>${righe}</div></div></section>`;
@@ -2194,10 +2195,10 @@ async function attivaComm(id) {
   finally { delete A[id]; _rileggi = true; controllaNovita(); }
 }
 async function eliminaComm(id) {
-  const c = gestione().find((x) => x.id === id); if (!c || c.io) return;
+  const c = gestione().find((x) => x.id === id); if (!c || c.io || c.da_lm) return;
   const n = c.richieste, resta = t(n > 1 ? "mkt_co_el_fiere" : n === 1 ? "mkt_co_el_fiera" : "mkt_co_el_nessuna");
   const si = await finestraComm({ rossa: true, titolo: t("mkt_co_el_titolo", { nome: c.nome }), icona: "cestino", si: t("mkt_co_elimina_si"),
-    corpo: () => `<p>${esc(t(c.da_lm ? "mkt_co_el_testo_lm" : "mkt_co_el_testo") + " " + resta)}</p><div class="d-rossa">${esc(t(c.da_lm ? "mkt_co_el_rossa_lm" : "mkt_co_el_rossa"))}</div>` });
+    corpo: () => `<p>${esc(t("mkt_co_el_testo") + " " + resta)}</p><div class="d-rossa">${esc(t("mkt_co_el_rossa"))}</div>` });
   if (!si || !ST.io) return;
   const prima = gestione().find((x) => x.id === id); if (!prima) return;
   ST.io.gestione = gestione().filter((x) => x.id !== id);
