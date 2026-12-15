@@ -2174,7 +2174,7 @@ function commercialiHTML() {
     return `<div class="t-riga" data-k="${esc(c.id)}"><span class="forte">${esc(c.nome)}<span class="sotto">${esc(sotto)}</span></span>
       <span>${esc(c.paese || "")}</span><span>${esc((LINGUE[c.lingua] || {})._nome || c.lingua || "")}</span><span class="eh-c">${esc(c.richieste)}</span>
       <span class="eh-c eh-c-levetta">${c.io ? sigla({ l: "ok", t: t("mkt_co_tu") }) : c.sviluppo ? sigla({ l: "mu", t: t("mkt_co_sempre") }) : `<button class="interruttore-rd${c.attivo ? " acceso" : ""}" data-comm-attiva="${esc(c.id)}" aria-pressed="${c.attivo}"><span>${esc(stato)}</span><span class="levetta"></span></button>`}</span>
-      <span class="az">${c.da_lm || c.sviluppo ? "" : `<button class="pul medio" data-comm-link="${esc(c.id)}" data-tip="${esc(t("mkt_co_link_tip"))}">${ic("link")}<span>${esc(t("mkt_co_link"))}</span></button>`}${
+      <span class="az">${c.sviluppo || (c.da_lm && !c.invito) ? "" : `<button class="pul medio" data-comm-link="${esc(c.id)}" data-tip="${esc(t(c.invito ? "mkt_co_inv_tip" : "mkt_co_link_tip"))}">${ic("link")}<span>${esc(t(c.invito ? "mkt_co_inv" : "mkt_co_link"))}</span></button>`}${
         c.io || c.sviluppo || c.da_lm ? "" : `<button class="pul medio eh-comm-via" data-comm-elimina="${esc(c.id)}" aria-label="${esc(t("mkt_co_elimina"))}" data-tip="${esc(t("mkt_co_elimina_tip"))}">${ic("cestino")}</button>`}</span></div>`;
   }).join("");
   return `<section class="scheda eh-comm"><div class="corpo"><div class="tabella eh-tab"><div class="t-testa"><span>${esc(t("mkt_co_nome"))}</span><span>${esc(t("c_paese"))}</span><span>${esc(t("mkt_co_lingua"))}</span>
@@ -2263,6 +2263,8 @@ function mostraLink(nome, email, j) {
       $("span", b).textContent = t(ok ? "mkt_co_copiato" : "mkt_co_copia_mano");
     } });
 }
+// (utente 2026-12-15) l'invito a LASIT Marketing: niente link da copiare, l'email è in coda
+const mostraInvito = (nome, email) => dialogo({ tipo: "info", titolo: t("mkt_co_inv_fatto_t", { nome }), testo: t("mkt_co_inv_fatto", { email }), si: t("mkt_co_fatto") });
 const codice = (c) => { const e = new Error(t("errc_" + c)); e.codice = c; return e; };
 // crea il commerciale e mostra il link; rende {nome, email, ruolo} o null (serve anche alle tendine del responsabile).
 // Riprovando dopo un errore di rete con gli stessi dati vale lo stesso `op`: mai due commerciali uguali
@@ -2271,7 +2273,7 @@ async function nuovoComm(soloCommerciale = false) {
   let op = "", chiaveOp = "";
   const gruppo = (nome, voci, scelta) => `<div class="eh-lingue pr" data-comm-gruppo="${nome}">${voci.map(([k, et]) => `<button type="button" class="sigla ${k === scelta ? "l-acc scelta" : "spenta"}" data-comm-v="${esc(k)}" aria-pressed="${k === scelta}">${esc(et)}</button>`).join("")}</div>`;
   const campo = (k, et, obb, n) => `<label class="eh-campo"><span class="et">${esc(et)}${obb ? "<b>*</b>" : ""}</span><span class="campo"><input data-comm-c="${k}" maxlength="${n}" spellcheck="false" autocomplete="off"></span></label>`;
-  const r = await finestraComm({ titolo: t("mkt_co_nuovo"), icona: "link", si: t("mkt_co_crea"), lavoro: t("mkt_co_creo"), classe: "eh-comm-d",
+  const r = await finestraComm({ titolo: t("mkt_co_nuovo"), icona: "link", si: t("mkt_co_crea_si"), lavoro: t("mkt_co_crea_lavoro"), classe: "eh-comm-d",
     corpo: () => `<p>${esc(t("mkt_co_nuovo_testo"))}</p><div class="eh-comm-campi">${campo("nome", t("mkt_co_nome_cognome"), true, 120)}${campo("email", t("mkt_co_email"), soloCommerciale, 200)}${campo("paese", t("c_paese"), false, 80)}
       <div class="eh-campo"><span class="et">${esc(t("mkt_co_lingua_sua"))}</span>${gruppo("lingua", ORDINE_LINGUE.map((l) => [l, LINGUE[l]._nome]), v.lingua)}</div>
       ${soloCommerciale ? "" : `<div class="eh-campo"><span class="et">${esc(t("mkt_co_ruolo"))}</span>${gruppo("ruolo", [["", t("mkt_co_commerciale")], ["direzione", t("mkt_co_direzione_vede")]], "")}</div>`}</div>`,
@@ -2288,17 +2290,18 @@ async function nuovoComm(soloCommerciale = false) {
       if (male) { rosso("email", true); throw codice("email_formato"); }
       const k = JSON.stringify(c); if (k !== chiaveOp) { chiaveOp = k; op = nuovoOp(); }
       try { return Object.assign(c, { j: await chiama("nuovo_commerciale", Object.assign({ op }, c)) }); }
-      catch (e) { if (e.codice === "email_doppia") rosso("email", true); throw e; }
+      catch (e) { if (e.codice === "email_doppia" || e.codice === "email_formato") rosso("email", true); throw e; }
     } });
   if (!r) return null;
   if (ST.io) {
-    if (ST.io.gestione && !ST.io.gestione.some((x) => x.id === r.j.id)) ST.io.gestione = ST.io.gestione.concat([{ id: r.j.id, nome: r.nome, email: r.email, paese: r.paese, lingua: r.lingua, ruolo: r.ruolo, attivo: true, richieste: 0 }]);
+    if (ST.io.gestione && !ST.io.gestione.some((x) => x.id === r.j.id)) ST.io.gestione = ST.io.gestione.concat([{ id: r.j.id, nome: r.nome, email: r.email, paese: r.paese, lingua: r.lingua, ruolo: r.ruolo, attivo: true, invito: !!r.j.invito, richieste: 0 }]);
     if (!r.ruolo && r.email && !(ST.io.commerciali || []).some((x) => x.email === r.email)) ST.io.commerciali = (ST.io.commerciali || []).concat([{ nome: r.nome, email: r.email }]).sort((a, b) => a.nome.localeCompare(b.nome));
     if (ST.pagina === "elenco") disegnaElenco();
   }
   _rileggi = true; controllaNovita();
   // risposta da una ripetizione molto tarda: la chiave non si conserva
-  if (r.j.chiave) await mostraLink(r.nome, r.email, r.j);
+  if (r.j.invito) await mostraInvito(r.nome, r.email);
+  else if (r.j.chiave) await mostraLink(r.nome, r.email, r.j);
   else await dialogo({ tipo: "avviso", titolo: t("mkt_co_creato"), testo: t("mkt_co_creato_testo", { nome: r.nome }), si: t("ok") });
   return { nome: r.nome, email: r.email, ruolo: r.ruolo };
 }
@@ -2306,10 +2309,12 @@ async function nuovoLinkComm(id) {
   const c = gestione().find((x) => x.id === id); if (!c) return;
   if (!c.attivo) { dialogo({ tipo: "avviso", titolo: t("mkt_co_nl_spento_t", { nome: c.nome }), testo: t("mkt_co_nl_spento"), si: t("ok") }); return; }
   const op = nuovoOp();
-  const j = await finestraComm({ titolo: t("mkt_co_nl_titolo", { nome: c.nome }), icona: "link", si: t("mkt_co_crea"), lavoro: t("mkt_co_creo"),
-    corpo: () => `<p>${esc(t(c.email ? "mkt_co_nl_testo" : "mkt_co_nl_senza"))}</p>`, conferma: () => chiama("nuovo_link", { id, op }) });
+  const testo = c.invito ? t("mkt_co_inv_testo") + (c.da_lm ? "" : " " + t("mkt_co_inv_link")) : t(c.email ? "mkt_co_nl_testo" : "mkt_co_nl_senza");
+  const j = await finestraComm({ titolo: t(c.invito ? "mkt_co_inv_titolo" : "mkt_co_nl_titolo", { nome: c.nome }), icona: "link", si: t(c.invito ? "mkt_co_inv_si" : "mkt_co_crea"), lavoro: t(c.invito ? "mkt_co_inv_lavoro" : "mkt_co_creo"),
+    corpo: () => `<p>${esc(testo)}</p>`, conferma: () => chiama("nuovo_link", { id, op }) });
   if (!j) return;
-  if (j.chiave) await mostraLink(c.nome, c.email, j);
+  if (j.invito) await mostraInvito(c.nome, c.email);
+  else if (j.chiave) await mostraLink(c.nome, c.email, j);
   else await dialogo({ tipo: "avviso", titolo: t("mkt_co_creato"), testo: t("mkt_co_creato_testo", { nome: c.nome }), si: t("ok") });
 }
 function clicCommerciali(el) {
