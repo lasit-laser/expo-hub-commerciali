@@ -2309,7 +2309,7 @@ async function nuovoLinkComm(id) {
   const c = gestione().find((x) => x.id === id); if (!c) return;
   if (!c.attivo) { dialogo({ tipo: "avviso", titolo: t("mkt_co_nl_spento_t", { nome: c.nome }), testo: t("mkt_co_nl_spento"), si: t("ok") }); return; }
   const op = nuovoOp();
-  const testo = c.invito ? t("mkt_co_inv_testo") + (c.da_lm ? "" : " " + t("mkt_co_inv_link")) : t(c.email ? "mkt_co_nl_testo" : "mkt_co_nl_senza");
+  const testo = c.invito ? t("mkt_co_inv_testo") : t(c.email ? "mkt_co_nl_testo" : "mkt_co_nl_senza");
   const j = await finestraComm({ titolo: t(c.invito ? "mkt_co_inv_titolo" : "mkt_co_nl_titolo", { nome: c.nome }), icona: "link", si: t(c.invito ? "mkt_co_inv_si" : "mkt_co_crea"), lavoro: t(c.invito ? "mkt_co_inv_lavoro" : "mkt_co_creo"),
     corpo: () => `<p>${esc(testo)}</p>`, conferma: () => chiama("nuovo_link", { id, op }) });
   if (!j) return;
